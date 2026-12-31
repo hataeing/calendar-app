@@ -4,37 +4,48 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>일정관리 캘린더</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <script>/* 테마 플래시 방지 — 본문 스크립트 전에 저장된 테마 적용 */
 try { if (localStorage.getItem('calendar.theme') === 'light') document.documentElement.dataset.theme = 'light'; } catch (e) {}</script>
 <style>
 * { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
 :root {
-  --bg: #0f1117;
-  --panel: #171a23;
-  --panel2: #1e222e;
-  --border: #2b303f;
-  --text: #e7e9f0;
-  --muted: #8b91a5;
-  --accent: #5b8cff;
-  --danger: #e05252;
-  --weekend: #e05252;
-  --hover: #262b3a;
-  --cell-hover: #181b25;
+  --bg: #1a1a1a;
+  --panel: #222222;
+  --panel2: #2b2b2b;
+  --border: #3a3a3a;
+  --text: #ececec;
+  --muted: #a3a3a3;
+  --accent: #3d6bcc;
+  --accent-hover: #3567c9;
+  --on-accent: #ffffff;
+  --danger: #ff7b7b;
+  --weekend: #ff7b7b;
+  --hover: #333333;
+  --cell-hover: #202020;
   --shadow: rgba(0, 0, 0, .55);
-  --backdrop: rgba(5, 7, 12, .65);
+  --backdrop: rgba(0, 0, 0, .65);
+  --range-bg: rgba(61, 107, 204, .28);
   color-scheme: dark;
 }
 :root[data-theme="light"] {
-  --bg: #f5f6fa;
-  --panel: #ffffff;
-  --panel2: #edeff5;
-  --border: #dde0ea;
-  --text: #1c1f2b;
-  --muted: #697089;
-  --hover: #e8eaf1;
-  --cell-hover: #eef0f5;
-  --shadow: rgba(30, 34, 50, .25);
-  --backdrop: rgba(30, 34, 50, .35);
+  --bg: #f5f0e6;
+  --panel: #fffaf0;
+  --panel2: #efe7d8;
+  --border: #ddd3c1;
+  --text: #2c2720;
+  --muted: #6f6455; /* #7a6f60 은 배경 대비 4.5:1 미만이라 약간 어둡게 조정 */
+  --accent: #3d6bcc;
+  --accent-hover: #3567c9;
+  --on-accent: #ffffff;
+  --danger: #b3261e;
+  --weekend: #b3261e;
+  --hover: #e9e0cf;
+  --cell-hover: #f1e9da;
+  --shadow: rgba(60, 50, 35, .25);
+  --backdrop: rgba(50, 42, 30, .35);
+  --range-bg: rgba(61, 107, 204, .18);
   color-scheme: light;
 }
 html, body { height: 100%; }
@@ -46,21 +57,29 @@ body {
   flex-direction: column;
   height: 100vh;
 }
+body.dragging { user-select: none; -webkit-user-select: none; }
 
 /* ── 헤더 ─────────────────────────── */
 .app-header {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: 12px;
-  flex-wrap: wrap;
   padding: 12px 16px;
   background: var(--panel);
   border-bottom: 1px solid var(--border);
+  position: relative;
+  flex: none;
 }
-.app-header h1 { font-size: 18px; }
+body.settings-open .app-header { display: none; }
+.header-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.preview-icon { flex: none; color: var(--text); pointer-events: none; }
+.app-header h1 { font-size: 18px; white-space: nowrap; }
+.header-center { display: flex; align-items: center; justify-content: center; gap: 6px; justify-self: center; min-width: 0; }
+.header-right { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; flex-wrap: wrap; }
 .nav-controls { display: flex; align-items: center; gap: 6px; }
-#labelTitle { font-size: 17px; font-weight: 700; min-width: 140px; text-align: center; }
-.view-controls { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-wrap: wrap; }
+#labelTitle { font-size: 17px; font-weight: 700; min-width: 140px; text-align: right; white-space: nowrap; }
+.view-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
 button {
   background: var(--panel2);
@@ -74,13 +93,106 @@ button {
   transition: background .15s, border-color .15s;
 }
 button:hover { background: var(--hover); }
-.btn-icon { padding: 7px 11px; font-size: 16px; line-height: 1; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.btn-icon { padding: 7px 11px; font-size: 16px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
+.btn-icon svg { width: 18px; height: 18px; display: block; }
+.btn-with-icon { display: inline-flex; align-items: center; gap: 6px; padding: 7px 10px; }
+.btn-with-icon svg { width: 16px; height: 16px; display: block; }
 .view-toggle { display: flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
-.view-toggle button { border: none; border-radius: 0; padding: 7px 16px; background: transparent; }
-.view-toggle button.active { background: var(--accent); color: #fff; }
+.view-toggle button { border: none; border-radius: 0; padding: 7px 12px; background: transparent; }
+.view-toggle button + button { border-left: 1px solid var(--border); }
+.view-toggle button.active { background: var(--accent); color: var(--on-accent); }
+
+/* ── 설정 화면 ─────────────────────── */
+.settings-view { flex: 1; overflow: auto; padding: 24px 16px; }
+.settings-top { display: flex; align-items: center; gap: 12px; max-width: 560px; margin: 0 auto 20px; }
+.settings-top h2 { font-size: 20px; }
+.settings-body { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+.settings-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 16px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.settings-label { font-size: 14px; font-weight: 700; }
+.settings-desc { margin-top: 4px; font-size: 12px; color: var(--muted); }
+
+/* ── 카테고리 팝오버 ───────────────── */
+.cat-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 16px;
+  z-index: 40;
+  width: min(330px, calc(100vw - 24px));
+  max-height: min(70vh, 520px);
+  overflow: auto;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 16px 40px var(--shadow);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cat-popover-title { font-size: 13px; font-weight: 700; padding: 2px 4px 4px; }
+.cat-list { display: flex; flex-direction: column; gap: 4px; }
+.cat-empty { font-size: 12px; color: var(--muted); padding: 8px 4px; }
+.cat-item { display: flex; align-items: center; gap: 8px; padding: 6px; border-radius: 8px; min-width: 0; }
+.cat-item:hover { background: var(--hover); }
+.cat-badge {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.cat-badge svg { width: 15px; height: 15px; display: block; }
+.cat-info { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.cat-name { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cat-desc { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cat-type-tag { font-size: 11px; font-weight: 700; line-height: 1.4; color: #fff; border-radius: 999px; padding: 1px 7px; flex: none; white-space: nowrap; }
+.cat-type-tag.type-allday { background: #1d4ed8; }
+.cat-type-tag.type-timed { background: #7c3aed; }
+.cat-type-tag.type-recurring { background: #be123c; }
+.cat-actions { display: flex; gap: 4px; flex: none; }
+.cat-actions button { padding: 5px 7px; }
+.cat-actions svg { width: 14px; height: 14px; display: block; }
+.cat-add { border-top: 1px solid var(--border); padding-top: 8px; }
+.cat-add-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: transparent;
+  border-color: transparent;
+  padding: 6px 8px;
+  font-weight: 600;
+}
+.cat-add-toggle:hover { background: var(--hover); }
+.cat-add-toggle .chev { display: inline-block; transition: transform .15s; }
+.cat-add-toggle[aria-expanded="true"] .chev { transform: rotate(90deg); }
+.cat-add-area { margin: 4px 0 0 10px; padding-left: 10px; border-left: 2px solid var(--border); display: flex; flex-direction: column; gap: 6px; }
+.cat-add-step {
+  margin-left: 8px;
+  padding: 6px 8px 6px 10px;
+  border-left: 2px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
 
 /* ── 캘린더 그리드 ─────────────────── */
-main.calendar { flex: 1; overflow: auto; display: flex; flex-direction: column; }
+main.calendar { flex: 1; overflow: auto; display: flex; flex-direction: column; min-height: 0; }
 .dow-row {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
@@ -92,20 +204,32 @@ main.calendar { flex: 1; overflow: auto; display: flex; flex-direction: column; 
 .dow {
   padding: 8px 6px;
   text-align: center;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 15px;
+  font-weight: 700;
   color: var(--muted);
   border-bottom: 1px solid var(--border);
+  white-space: nowrap;
 }
 .dow:nth-child(1), .dow:nth-child(7) { color: var(--weekend); }
 .days-grid {
   flex: 1;
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  grid-auto-rows: minmax(86px, 1fr);
+  grid-template-columns: 1fr;
+  grid-template-rows: repeat(6, minmax(86px, 1fr));
   min-height: 0;
 }
-.calendar.week .days-grid { grid-auto-rows: minmax(150px, 1fr); }
+.week-row { position: relative; display: grid; grid-template-columns: repeat(7, 1fr); min-height: 86px; min-width: 0; }
+.week-bars {
+  --bar-top: 28px;
+  --bar-h: 20px;
+  --bar-gap: 2px;
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+.week-bars.allday-bars { --bar-top: 4px; }
+.day-events { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 
 .day-cell {
   border-right: 1px solid var(--border);
@@ -118,11 +242,17 @@ main.calendar { flex: 1; overflow: auto; display: flex; flex-direction: column; 
   min-width: 0;
   cursor: pointer;
   background: var(--bg);
-  transition: background .15s;
+  transition: background .15s, transform .18s ease, box-shadow .18s ease;
 }
 .day-cell:nth-child(7n) { border-right: none; }
 .day-cell:hover { background: var(--cell-hover); }
 .day-cell.other { opacity: .4; }
+.day-cell.drag-range { background: var(--range-bg); box-shadow: inset 0 0 0 2px var(--accent); transform: scale(1.03); z-index: 3; position: relative; }
+.day-cell.drag-start, .day-cell.drag-end { box-shadow: inset 0 0 0 3px var(--accent); }
+@media (prefers-reduced-motion: reduce) {
+  .day-cell, .event-chip, .cat-add-toggle .chev { transition: none !important; }
+  .day-cell.drag-range { transform: none; }
+}
 /* 날짜 숫자 + 공휴일 이름을 같은 행에 나란히 표시 */
 .date-row {
   display: flex;
@@ -133,7 +263,7 @@ main.calendar { flex: 1; overflow: auto; display: flex; flex-direction: column; 
   max-width: 100%;
 }
 .day-cell .date-num {
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
   padding: 2px 8px;
   border-radius: 50%;
@@ -141,7 +271,7 @@ main.calendar { flex: 1; overflow: auto; display: flex; flex-direction: column; 
 }
 .day-cell.weekend .date-num,
 .day-cell.holiday .date-num { color: var(--weekend); }
-.day-cell.today .date-num { background: var(--accent); color: #fff; }
+.day-cell.today .date-num { background: var(--accent); color: var(--on-accent); }
 .holiday-name {
   font-size: 9.5px;
   font-weight: 600;
@@ -154,7 +284,9 @@ main.calendar { flex: 1; overflow: auto; display: flex; flex-direction: column; 
 }
 
 .event-chip {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 3px;
   width: 100%;
   min-width: 0;
   font-size: 11.5px;
@@ -166,21 +298,47 @@ main.calendar { flex: 1; overflow: auto; display: flex; flex-direction: column; 
   border-left-width: 3px;
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
+  cursor: pointer;
+  flex: none;
+  line-height: 1.35;
 }
-.event-chip:hover { filter: brightness(1.15); }
-.chip-time { opacity: .8; margin-right: 3px; font-variant-numeric: tabular-nums; }
-
-/* ── 기간 일정 스트립 ──────────────── */
-/* 스트립 조각은 단일 칩보다 위에 표시 */
-.event-chip.seg-start, .event-chip.seg-mid, .event-chip.seg-end {
-  position: relative;
+.event-chip:hover { filter: brightness(1.06); }
+.week-bars .event-chip:hover { filter: none; }
+.week-bars .event-chip.hover { filter: brightness(1.06); }
+.week-bars .event-chip.bar-piece {
+  position: absolute;
+  height: var(--bar-h);
+  width: auto;
+  margin: 0;
+  padding: 0 5px;
+  pointer-events: auto;
+  box-sizing: border-box;
   z-index: 2;
 }
+.event-chip.bar-piece.bar-bare { padding: 0; }
+.event-chip.bar-piece.bar-min { min-width: 2px; padding: 0; border-left-width: 1px; border-right-width: 1px; }
+.chip-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; font-weight: 700; }
+.timed-chip { font-weight: 700; }
+.week-bars .event-chip.month-timed {
+  position: absolute;
+  height: var(--bar-h);
+  margin: 0;
+  padding: 0 5px;
+  pointer-events: auto;
+  z-index: 2;
+}
+.week-bars .event-chip.month-timed.compact { padding: 0 3px; }
+.month-timed.compact .chip-icon { display: none; }
+.week-bars .event-chip.month-timed.bar-min { min-width: 2px; padding: 0; border-left-width: 1px; border-right-width: 1px; }
+.chip-icon { flex: none; display: inline-flex; align-items: center; }
+.chip-icon svg { width: 12px; height: 12px; display: block; }
+
+/* ── 기간 일정 스트립 ──────────────── */
+.event-chip.seg-start, .event-chip.seg-mid, .event-chip.seg-end { position: relative; z-index: 2; }
 .event-chip.seg-start {
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
-  border-right: none; /* 내부 경계선 제거 — 이어지는 칸과 자연스럽게 연결 */
+  border-right: none;
 }
 .event-chip.seg-mid {
   border-radius: 0;
@@ -193,6 +351,113 @@ main.calendar { flex: 1; overflow: auto; display: flex; flex-direction: column; 
   border-left: none;
 }
 
+/* ── 주간 가로 시간 그리드 ─────────── */
+.calendar.week { --week-dow-w: 64px; --week-time-min: 640px; }
+.week-schedule { overflow-x: auto; overflow-y: auto; min-width: 0; min-height: 0; flex: 1; }
+.week-head, .ws-row {
+  display: grid;
+  grid-template-columns: var(--week-dow-w) minmax(var(--week-time-min), 1fr);
+}
+.week-head { background: var(--panel); border-bottom: 1px solid var(--border); }
+.week-corner {
+  position: sticky;
+  left: 0;
+  z-index: 4;
+  background: var(--panel);
+  border-right: 1px solid var(--border);
+}
+.week-axis { position: relative; height: 28px; }
+.week-axis-label {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.week-axis-label:first-child { transform: translate(0, -50%); }
+.week-axis-label:last-child { transform: translate(-100%, -50%); }
+.ws-row { border-bottom: 1px solid var(--border); }
+.week-dow {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  background: var(--panel);
+  border-right: 1px solid var(--border);
+  padding: 4px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  cursor: pointer;
+  min-width: 0;
+  transition: background .15s, box-shadow .18s ease;
+}
+.week-dow:hover { background: var(--cell-hover); }
+.week-dow .dow { font-size: 13px; font-weight: 700; color: var(--muted); }
+.week-dow.weekend .dow { color: var(--weekend); }
+.week-dow.today .dow { color: var(--accent); }
+.week-dow .week-date { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.week-dow.today .week-date { background: var(--accent); color: var(--on-accent); border-radius: 999px; padding: 0 5px; }
+.week-dow .holiday-name { max-width: 100%; }
+.week-dow.drag-range, .week-allday.drag-range {
+  background: var(--range-bg);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.week-time { min-width: 0; display: flex; flex-direction: column; background: var(--bg); }
+.week-allday {
+  min-height: 4px;
+  padding: 2px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  cursor: pointer;
+  transition: background .15s, box-shadow .18s ease;
+}
+.week-allday:hover { background: var(--cell-hover); }
+.week-allday .event-chip { width: 100%; height: 20px; padding: 0 5px; }
+.week-allday .event-chip.bar-bare { padding: 0; }
+.week-allday .event-chip:hover { filter: brightness(1.06); }
+.week-grid {
+  position: relative;
+  cursor: pointer;
+  min-height: 34px;
+}
+.week-hours {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  pointer-events: none;
+}
+.week-hour { border-right: 1px solid var(--border); }
+.timed-bar {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 24px;
+  padding: 0 4px;
+  border: 1px solid;
+  border-left-width: 3px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow: hidden;
+  cursor: pointer;
+  box-sizing: border-box;
+  text-align: left;
+}
+.timed-bar.edge-start, .timed-bar.edge-end { min-width: 140px; }
+.timed-bar:hover { filter: brightness(1.06); }
+.bar-time { flex: none; font-size: 10px; opacity: .88; font-variant-numeric: tabular-nums; }
+.bar-main { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 3px; }
+.bar-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.timed-bar.compact .bar-time, .timed-bar.compact .chip-icon { display: none; }
+
 /* ── 모달 ─────────────────────────── */
 .modal-backdrop {
   position: fixed;
@@ -204,9 +469,10 @@ main.calendar { flex: 1; overflow: auto; display: flex; flex-direction: column; 
   justify-content: center;
   padding: 16px;
 }
-.modal-backdrop[hidden] { display: none; }
 .modal {
-  width: min(360px, 100%);
+  width: min(620px, 100%);
+  max-height: calc(100vh - 32px);
+  overflow: auto;
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 14px;
@@ -216,6 +482,7 @@ main.calendar { flex: 1; overflow: auto; display: flex; flex-direction: column; 
   gap: 14px;
   box-shadow: 0 20px 60px var(--shadow);
 }
+.modal.cat-modal { width: min(540px, 100%); }
 .modal h3 { font-size: 16px; }
 .modal label {
   display: flex;
@@ -223,8 +490,9 @@ main.calendar { flex: 1; overflow: auto; display: flex; flex-direction: column; 
   gap: 6px;
   font-size: 13px;
   color: var(--muted);
+  min-width: 0;
 }
-.modal input[type="text"], .modal input[type="time"], .modal input[type="date"] {
+.modal input[type="text"], .modal input[type="time"], .modal input[type="date"], .modal select {
   background: var(--panel2);
   border: 1px solid var(--border);
   color: var(--text);
@@ -235,10 +503,63 @@ main.calendar { flex: 1; overflow: auto; display: flex; flex-direction: column; 
   width: 100%;
 }
 .modal input:focus { outline: none; border-color: var(--accent); }
+.modal input:disabled { opacity: .6; cursor: not-allowed; }
 .range-row { display: flex; gap: 8px; }
 .range-row label { flex: 1; min-width: 0; }
-.color-row { display: flex; gap: 8px; flex-wrap: wrap; }
-.swatch {
+.picker-row { display: flex; flex-wrap: wrap; gap: 6px; }
+#eventCategoryList { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.cat-pick {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  min-width: 0;
+  padding: 5px 7px;
+  border-radius: 10px;
+  font-size: 12px;
+  background: var(--panel2);
+}
+.cat-pick-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.cat-pick.selected { background: var(--hover); border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.cat-pick .cat-badge { width: 22px; height: 22px; border-radius: 6px; }
+.cat-pick .cat-badge svg { width: 13px; height: 13px; }
+.type-toggle { display: flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.type-toggle button { flex: 1; border: none; border-radius: 0; background: transparent; }
+.type-toggle button + button { border-left: 1px solid var(--border); }
+.type-toggle button.active { background: var(--accent); color: var(--on-accent); }
+.type-toggle button:disabled { opacity: .55; cursor: not-allowed; }
+.type-fixed-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--muted); }
+.type-fixed { font-size: 13px; font-weight: 600; color: var(--text); background: var(--panel2); border: 1px solid var(--border); border-radius: 8px; padding: 5px 10px; }
+.timed-cat-pick { width: 100%; text-align: left; cursor: pointer; }
+.timed-cat-empty { display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: var(--muted); }
+.small-modal { width: min(340px, 100%); }
+.modal-actions { display: flex; align-items: center; gap: 8px; }
+.modal-actions .spacer { flex: 1; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+button.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+button.danger { background: transparent; border-color: var(--danger); color: var(--danger); }
+button.danger:hover { background: var(--range-bg); }
+.modal-error { font-size: 12px; color: var(--danger); }
+.hidden { display: none !important; }
+
+.cat-modal-grid { display: grid; grid-template-columns: 1fr auto; gap: 20px; align-items: start; }
+.cat-field-title { font-size: 13px; color: var(--muted); margin-bottom: 6px; display: block; }
+.icon-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
+.icon-cell {
+  width: 100%;
+  height: 32px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  background: var(--panel2);
+  color: var(--text);
+}
+.icon-cell svg { width: 17px; height: 17px; display: block; }
+.icon-cell.selected { border-color: var(--accent); background: var(--hover); box-shadow: inset 0 0 0 1px var(--accent); }
+.palette-grid { display: grid; grid-template-columns: repeat(4, 26px); gap: 6px; }
+.palette-cell {
   width: 26px;
   height: 26px;
   border-radius: 50%;
@@ -246,76 +567,156 @@ main.calendar { flex: 1; overflow: auto; display: flex; flex-direction: column; 
   padding: 0;
   transition: transform .12s, border-color .12s;
 }
-.swatch.active { border-color: var(--text); transform: scale(1.12); }
-.modal-actions { display: flex; align-items: center; gap: 8px; }
-.modal-actions .spacer { flex: 1; }
-button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-button.primary:hover { background: #6f9bff; }
-button.danger { background: transparent; border-color: var(--danger); color: var(--danger); }
-button.danger:hover { background: rgba(224, 82, 82, .12); }
-.hidden { display: none !important; }
+.palette-cell.selected { border-color: var(--text); transform: scale(1.12); }
 
 /* ── 반응형 ───────────────────────── */
 @media (max-width: 640px) {
-  .app-header { padding: 10px; gap: 8px; }
+  .app-header {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "left right" "center center";
+    padding: 10px;
+    gap: 8px 6px;
+  }
+  .header-left { grid-area: left; }
+  .header-right { grid-area: right; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
+  .header-center { grid-area: center; width: 100%; }
   .app-header h1 { font-size: 15px; }
-  #labelTitle { font-size: 15px; min-width: 104px; }
-  .view-controls { width: 100%; margin-left: 0; justify-content: flex-end; }
-  .view-controls button { padding: 6px 9px; font-size: 12px; }
-  .days-grid { grid-auto-rows: minmax(54px, 1fr); }
-  .calendar.week .days-grid { grid-auto-rows: minmax(110px, 1fr); }
+  #labelTitle { font-size: 15px; min-width: 0; }
+  .week-bars { --bar-top: 23px; --bar-h: 18px; }
+  .week-bars.allday-bars { --bar-top: 4px; }
+  .view-controls { gap: 5px; flex-wrap: nowrap; }
+  .view-controls button { padding: 6px 8px; font-size: 12px; }
+  .view-toggle button { padding: 6px 9px; }
+  .btn-with-icon { padding: 6px 8px; }
+  .btn-label { display: none; }
+  .days-grid { grid-template-rows: repeat(6, minmax(54px, 1fr)); }
+  .week-row { min-height: 54px; }
   .day-cell { padding: 3px; }
-  .day-cell .date-num { font-size: 11px; padding: 1px 5px; }
+  .day-cell .date-num { font-size: 13px; padding: 1px 6px; }
   .event-chip { font-size: 10px; padding: 1px 4px; }
-  .chip-time { display: none; }
-  .event-chip[data-time]::before { content: '⏰'; margin-right: 2px; }
+  .chip-icon svg { width: 11px; height: 11px; }
   .holiday-name { font-size: 8.5px; }
+  .calendar.week { --week-dow-w: 54px; --week-time-min: 720px; }
+  .cat-popover { right: 8px; }
+  #eventCategoryList { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .settings-view { padding: 16px 12px; }
+}
+@media (max-width: 560px) {
+  .cat-modal-grid { grid-template-columns: 1fr; gap: 12px; }
+  .palette-grid { grid-template-columns: repeat(7, 26px); }
 }
 </style>
 </head>
 <body>
 <header class="app-header">
-  <h1>일정관리</h1>
-  <div class="nav-controls">
-    <button id="btnPrev" class="btn-icon" aria-label="이전">‹</button>
-    <button id="btnToday">오늘</button>
-    <button id="btnNext" class="btn-icon" aria-label="다음">›</button>
-    <h2 id="labelTitle"></h2>
+  <div class="header-left">
+    <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="0.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-calendar preview-icon" aria-hidden="true"><path d="M8 2v3"/><path d="M16 2v3"/><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/></svg>
+    <h1>일정관리</h1>
   </div>
-  <div class="view-controls">
-    <div class="view-toggle">
-      <button id="viewMonth" class="active">월</button>
-      <button id="viewWeek">주</button>
+  <div class="header-center">
+    <div class="nav-controls">
+      <button id="btnPrev" class="btn-icon" aria-label="이전">‹</button>
+      <button id="btnToday">오늘</button>
+      <button id="btnNext" class="btn-icon" aria-label="다음">›</button>
     </div>
-    <button id="btnExport">내보내기</button>
-    <button id="btnImport">가져오기</button>
-    <button id="btnTheme" class="btn-icon" aria-label="테마 전환">☀️</button>
-    <input type="file" id="fileImport" accept=".json,application/json" hidden>
+  </div>
+  <div class="header-right">
+    <h2 id="labelTitle"></h2>
+    <div class="view-controls">
+      <div class="view-toggle" role="group" aria-label="보기 방식">
+        <button id="viewMonth" class="active">월</button>
+        <button id="viewWeek">주</button>
+      </div>
+      <button id="btnCategory" class="btn-with-icon" aria-haspopup="true" aria-expanded="false" aria-label="카테고리">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/></svg>
+        <span class="btn-label">카테고리</span>
+      </button>
+      <button id="btnSettings" class="btn-icon" aria-label="설정" title="설정">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+      </button>
+    </div>
+  </div>
+  <div id="catPopover" class="cat-popover" hidden>
+    <div class="cat-popover-title">카테고리</div>
+    <div id="catList" class="cat-list"></div>
+    <div class="cat-add">
+      <button type="button" id="catAddToggle" class="cat-add-toggle" aria-expanded="false">
+        <span>추가</span><span class="chev" aria-hidden="true">›</span>
+      </button>
+      <div id="catAddArea" class="cat-add-area" hidden>
+        <div class="cat-add-step">
+          <span>새 카테고리 만들기</span>
+          <button type="button" id="btnAddCategory">추가</button>
+        </div>
+      </div>
+    </div>
   </div>
 </header>
+
+<section id="settingsView" class="settings-view" hidden>
+  <div class="settings-top">
+    <button type="button" id="btnBackToCalendar" class="btn-with-icon">← 달력</button>
+    <h2>설정</h2>
+  </div>
+  <div class="settings-body">
+    <div class="settings-item">
+      <div><div class="settings-label">테마</div><div class="settings-desc">다크/라이트 모드 전환</div></div>
+      <button id="btnTheme" class="btn-icon" aria-label="테마 전환">☀️</button>
+    </div>
+    <div class="settings-item">
+      <div><div class="settings-label">내보내기</div><div class="settings-desc">일정을 JSON 파일로 저장</div></div>
+      <button id="btnExport">내보내기</button>
+    </div>
+    <div class="settings-item">
+      <div><div class="settings-label">가져오기</div><div class="settings-desc">JSON 파일로 일정을 대체</div></div>
+      <button id="btnImport">가져오기</button>
+      <input type="file" id="fileImport" accept=".json,application/json" hidden>
+    </div>
+  </div>
+</section>
 
 <main id="calendar" class="calendar month"></main>
 
 <div class="modal-backdrop" id="modalBackdrop" hidden>
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalHeading">
     <h3 id="modalHeading">일정 추가</h3>
+    <label>카테고리
+      <div class="picker-row" id="eventCategoryList" role="group" aria-label="카테고리 선택"></div>
+    </label>
+    <div class="type-fixed-row"><span>일정 종류</span><span id="eventTypeDisplay" class="type-fixed">일간일정</span></div>
     <label>제목
       <input type="text" id="evTitle" maxlength="50" placeholder="일정 제목">
-    </label>
-    <label>시간
-      <input type="time" id="evTime">
     </label>
     <div class="range-row">
       <label>시작일
         <input type="date" id="evStart">
       </label>
-      <label>종료일
+      <label id="endDateField">종료일
         <input type="date" id="evEnd">
       </label>
     </div>
-    <label>색상
-      <div class="color-row" id="colorRow"></div>
-    </label>
+    <div class="range-row" id="timeRow" hidden>
+      <label>시작시간
+        <input type="time" id="evStartTime">
+      </label>
+      <label>종료시간
+        <input type="time" id="evEndTime">
+      </label>
+    </div>
+    <div class="range-row" id="recurrenceRow" hidden>
+      <label>반복 주기
+        <select id="evRecurrence">
+          <option value="daily">매일</option>
+          <option value="weekly">매주</option>
+          <option value="monthly">매월</option>
+          <option value="yearly">매년</option>
+        </select>
+      </label>
+      <label>반복 종료일 (선택)
+        <input type="date" id="evRepeatUntil">
+      </label>
+    </div>
+    <div id="modalError" class="modal-error" role="alert" hidden></div>
     <div class="modal-actions">
       <button id="btnDelete" class="danger hidden">삭제</button>
       <div class="spacer"></div>
@@ -325,47 +726,311 @@ button.danger:hover { background: rgba(224, 82, 82, .12); }
   </div>
 </div>
 
+<div class="modal-backdrop" id="timedCatBackdrop" hidden>
+  <div class="modal small-modal" role="dialog" aria-modal="true" aria-labelledby="timedCatHeading">
+    <h3 id="timedCatHeading">시간일정 카테고리 선택</h3>
+    <div id="timedCatList" class="cat-list"></div>
+    <div id="timedCatEmpty" class="timed-cat-empty" hidden>
+      <span>시간일정 카테고리가 없습니다</span>
+      <button type="button" id="btnTimedAddCategory" class="primary">카테고리 추가</button>
+    </div>
+    <div class="modal-actions">
+      <div class="spacer"></div>
+      <button type="button" id="btnTimedCatCancel">취소</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="catModalBackdrop" hidden>
+  <div class="modal cat-modal" role="dialog" aria-modal="true" aria-labelledby="catModalHeading">
+    <h3 id="catModalHeading">카테고리 추가</h3>
+    <div class="cat-modal-grid">
+      <div>
+        <span class="cat-field-title">아이콘</span>
+        <div id="catIconGrid" class="icon-grid" role="group" aria-label="아이콘 선택"></div>
+      </div>
+      <div>
+        <span class="cat-field-title">색</span>
+        <div id="catPalette" class="palette-grid" role="group" aria-label="색 선택"></div>
+      </div>
+    </div>
+    <label>일정 종류
+      <div class="type-toggle" id="catTypeToggle" role="group" aria-label="카테고리 일정 종류">
+        <button type="button" id="catTypeAllday" class="active" aria-pressed="true">일간일정</button>
+        <button type="button" id="catTypeTimed" aria-pressed="false">시간일정</button>
+        <button type="button" id="catTypeRecurring" aria-pressed="false">반복일정</button>
+      </div>
+    </label>
+    <label>이름
+      <input type="text" id="catName" maxlength="50" placeholder="카테고리 이름">
+    </label>
+    <label>설명
+      <input type="text" id="catDesc" maxlength="200" placeholder="설명 (선택)">
+    </label>
+    <div id="catModalError" class="modal-error" role="alert" hidden></div>
+    <div class="modal-actions">
+      <div class="spacer"></div>
+      <button type="button" id="btnCatCancel">취소</button>
+      <button type="button" id="btnCatSave" class="primary">저장</button>
+    </div>
+  </div>
+</div>
+
 <script>
 'use strict';
 
-const STORAGE_KEY = '/api/events';  // 서버 API 경로 (기기 공유)
-const THEME_KEY = 'calendar.theme'; // 테마만 localStorage 예외 허용
-const COLORS = ['#e05252', '#f0923a', '#4f8cff', '#3fb27f', '#a06be0', '#e0559a'];
+const EVENTS_API = '/api/events';
+const CATEGORIES_API = '/api/categories';
+const THEME_KEY = 'calendar.theme';
+const DEFAULT_CATEGORY = { id: 'default', name: '기본', description: '', color: '#4f8cff', icon: 'calendar', type: 'allday' };
+const CATEGORY_TYPES = ['allday', 'timed', 'recurring'];
+const RECURRENCES = ['daily', 'weekly', 'monthly', 'yearly'];
+const CATEGORY_TYPE_LABEL = { allday: '일간일정', timed: '시간일정', recurring: '반복일정' };
+const CATEGORY_TYPE_SHORT = { allday: '일간', timed: '시간', recurring: '반복' };
+const ICONS = ['calendar','calendar-days','calendar-check','calendar-clock','calendar-heart','calendar-plus','calendar-minus','calendar-x','clock','alarm-clock','timer','hourglass','briefcase','book-open','graduation-cap','school','heart','star','bookmark','flag','home','building','map-pin','plane','car','bus','train','bike','coffee','utensils','shopping-cart','shopping-bag','gift','party-popper','cake','ticket','music','film','gamepad-2','camera','headphones','mic','palette','brush','code','laptop','smartphone','monitor','wifi','mail','phone','message-circle','users','user','hand-heart','baby','dumbbell','pill','stethoscope','activity','leaf','sun','moon','cloud'];
+const ICON_PATHS = {
+  'calendar': '<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>',
+  'calendar-days': '<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="M8 14h.01"/><path d="M12 14h.01"/><path d="M16 14h.01"/><path d="M8 18h.01"/><path d="M12 18h.01"/><path d="M16 18h.01"/>',
+  'calendar-check': '<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="m9 16 2 2 4-4"/>',
+  'calendar-clock': '<path d="M8 2v4"/><path d="M16 2v4"/><path d="M3 10h18"/><path d="M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6"/><path d="M3 6v14a2 2 0 0 0 2 2h7"/><circle cx="17" cy="17" r="4"/><path d="M17 15v2l1.5 1"/>',
+  'calendar-heart': '<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="M12 18s-3-1.8-3-4a1.8 1.8 0 0 1 3-1.2A1.8 1.8 0 0 1 15 14c0 2.2-3 4-3 4z"/>',
+  'calendar-plus': '<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="M12 13v6"/><path d="M9 16h6"/>',
+  'calendar-minus': '<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="M9 16h6"/>',
+  'calendar-x': '<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="m10 14 4 4"/><path d="m14 14-4 4"/>',
+  'clock': '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  'alarm-clock': '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/><path d="M5 3 2 6"/><path d="m22 6-3-3"/><path d="M6.38 18.7 4 21"/><path d="M17.64 18.67 20 21"/>',
+  'timer': '<path d="M10 2h4"/><path d="m12 14 3-3"/><circle cx="12" cy="14" r="8"/>',
+  'hourglass': '<path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/>',
+  'briefcase': '<path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/><rect width="20" height="14" x="2" y="6" rx="2"/>',
+  'book-open': '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
+  'graduation-cap': '<path d="M22 10v6"/><path d="M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/>',
+  'school': '<path d="m4 6 8-4 8 4"/><path d="m18 10 4 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-8l4-2"/><path d="M14 22v-4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v4"/><path d="M18 5v17"/><path d="M6 5v17"/><circle cx="12" cy="9" r="2"/>',
+  'heart': '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
+  'star': '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
+  'bookmark': '<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>',
+  'flag': '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" x2="4" y1="22" y2="15"/>',
+  'home': '<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>',
+  'building': '<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01"/><path d="M16 6h.01"/><path d="M12 6h.01"/><path d="M12 10h.01"/><path d="M12 14h.01"/><path d="M16 10h.01"/><path d="M16 14h.01"/><path d="M8 10h.01"/><path d="M8 14h.01"/>',
+  'map-pin': '<path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/>',
+  'plane': '<path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/>',
+  'car': '<path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/>',
+  'bus': '<path d="M8 6v6"/><path d="M15 6v6"/><path d="M2 12h19.6"/><path d="M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2 0-.4-.1-.8-.2-1.2l-1.4-5C20.1 6.8 19.1 6 18 6H4a2 2 0 0 0-2 2v10h3"/><circle cx="7" cy="18" r="2"/><path d="M9 18h5"/><circle cx="16" cy="18" r="2"/>',
+  'train': '<rect width="16" height="16" x="4" y="3" rx="2"/><path d="M4 11h16"/><path d="M12 3v8"/><path d="m8 19-2 3"/><path d="m18 22-2-3"/><path d="M8 15h.01"/><path d="M16 15h.01"/><path d="M8 19h8"/>',
+  'bike': '<circle cx="5.5" cy="17.5" r="3.5"/><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/>',
+  'coffee': '<path d="M10 2v2"/><path d="M14 2v2"/><path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/><path d="M6 2v2"/>',
+  'utensils': '<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>',
+  'shopping-cart': '<circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/>',
+  'shopping-bag': '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>',
+  'gift': '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/>',
+  'party-popper': '<path d="M5.8 11.3 2 22l10.7-3.8"/><path d="M4 3h.01"/><path d="M22 8h.01"/><path d="M15 2h.01"/><path d="M22 20h.01"/><path d="m22 2-2.24.75a2.9 2.9 0 0 0-1.96 3.12c.1.86-.57 1.63-1.45 1.63h-.38c-.86 0-1.6.6-1.76 1.44L14 10"/><path d="m22 13-.82-.33c-.86-.34-1.82.2-1.98 1.11c-.11.7-.72 1.22-1.43 1.22H17"/><path d="m11 2 .33.82c.34.86-.2 1.82-1.11 1.98C9.52 4.9 9 5.52 9 6.23V7"/><path d="M11 13c1.93 1.93 2.83 4.17 2 5-.83.83-3.07-.07-5-2-1.93-1.93-2.83-4.17-2-5 .83-.83 3.07.07 5 2Z"/>',
+  'cake': '<path d="M20 21v-8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8"/><path d="M4 16s.5-1 2-1 2.5 2 4 2 2.5-2 4-2 2.5 2 4 2 2-1 2-1"/><path d="M2 21h20"/><path d="M7 8v3"/><path d="M12 8v3"/><path d="M17 8v3"/><path d="M7 4h.01"/><path d="M12 4h.01"/><path d="M17 4h.01"/>',
+  'ticket': '<path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2"/><path d="M13 17v2"/><path d="M13 11v2"/>',
+  'music': '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+  'film': '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M7 3v18"/><path d="M3 7.5h4"/><path d="M3 12h18"/><path d="M3 16.5h4"/><path d="M17 3v18"/><path d="M17 7.5h4"/><path d="M17 16.5h4"/>',
+  'gamepad-2': '<line x1="6" x2="10" y1="11" y2="11"/><line x1="8" x2="8" y1="9" y2="13"/><line x1="15" x2="15.01" y1="12" y2="12"/><line x1="18" x2="18.01" y1="10" y2="10"/><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59c-.006.052-.01.101-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4 4 0 0 0 17.32 5z"/>',
+  'camera': '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
+  'headphones': '<path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/>',
+  'mic': '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/>',
+  'palette': '<circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/>',
+  'brush': '<path d="m9.06 11.9 8.07-8.06a2.85 2.85 0 1 1 4.03 4.03l-8.06 8.08"/><path d="M7.07 14.94c-1.66 0-3 1.35-3 3.02 0 1.33-2.5 1.52-2 2.02 1.08 1.1 2.49 2.02 4 2.02 2.2 0 4-1.8 4-4.04a3.01 3.01 0 0 0-3-3.02z"/>',
+  'code': '<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>',
+  'laptop': '<path d="M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16"/>',
+  'smartphone': '<rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/>',
+  'monitor': '<rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/>',
+  'wifi': '<path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.859a10 10 0 0 1 14 0"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/>',
+  'mail': '<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
+  'phone': '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>',
+  'message-circle': '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
+  'users': '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  'user': '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+  'hand-heart': '<path d="M11 14h2a2 2 0 1 0 0-4h-3c-.6 0-1.1.2-1.4.6L3 16"/><path d="m7 20 1.6-1.4c.3-.4.8-.6 1.4-.6h4c1.1 0 2.1-.4 2.8-1.2l4.6-4.4a2 2 0 0 0-2.75-2.91l-4.2 3.9"/><path d="m2 15 6 6"/><path d="M19.5 8.5c.7-.7 1.5-1.6 1.5-2.7A2.73 2.73 0 0 0 16 4a2.78 2.78 0 0 0-5 1.8c0 1.2.8 2 1.5 2.8L16 12Z"/>',
+  'baby': '<path d="M9 12h.01"/><path d="M15 12h.01"/><path d="M10 16c.5.3 1.2.5 2 .5s1.5-.2 2-.5"/><path d="M19 6.3a9 9 0 0 1 1.8 3.9 2 2 0 0 1 0 3.6 9 9 0 0 1-17.6 0 2 2 0 0 1 0-3.6A9 9 0 0 1 12 3c2 0 3.5 1.1 3.5 2.5s-.9 2-2 2c-.8 0-1.5-.4-1.5-1"/>',
+  'dumbbell': '<path d="m6.5 6.5 11 11"/><path d="m21 21-1-1"/><path d="m3 3 1 1"/><path d="m18 22 4-4"/><path d="m2 6 4-4"/><path d="m3 10 7-7"/><path d="m14 21 7-7"/>',
+  'pill': '<path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/>',
+  'stethoscope': '<path d="M11 2v2"/><path d="M5 2v2"/><path d="M5 3H4a2 2 0 0 0-2 2v4a6 6 0 0 0 12 0V5a2 2 0 0 0-2-2h-1"/><path d="M8 15a6 6 0 0 0 12 0v-3"/><circle cx="20" cy="10" r="2"/>',
+  'activity': '<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>',
+  'leaf': '<path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/>',
+  'sun': '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
+  'moon': '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+  'cloud': '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>'
+};
+const PALETTE = ['#e05252','#f0923a','#4f8cff','#3fb27f','#a06be0','#e0559a','#e57373','#ff8a65','#ffb74d','#ffd54f','#d4e157','#aed581','#81c784','#4db6ac','#4dd0e1','#64b5f6','#7986cb','#9575cd','#ba68c8','#f06292','#f48fb1','#90a4ae','#b0bec5','#a1887f','#26a69a','#5c6bc0','#1e88e5','#d81b60'];
 const DOW = ['일', '월', '화', '수', '목', '금', '토'];
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+const GRID_START = 9 * 60;
+const GRID_END = 18 * 60;
+const GRID_MIN = GRID_END - GRID_START;
 const $ = s => document.querySelector(s);
 
 let events = [];
-let state = { view: 'month', year: 0, month: 0, anchor: null };
-let editing = null;      // 수정 중인 일정 id
-let selectedColor = COLORS[0];
+let categories = normalizeCategories([]);
+let state = { view: 'month', anchor: null };
+let editing = null;
+let modalKind = 'allday';
+let modalCategoryId = 'default';
+let modalDate = '';
+let modalTimedOnly = false;
+let pendingTimedSlot = null;
+let catEditingId = null;
+let catSelectedIcon = ICONS[0];
+let catSelectedColor = PALETTE[0];
+let catSelectedType = 'allday';
+let catModalForTimedSlot = false;
+let drag = null;
+let suppressClickUntil = 0;
+let touchSuppressMouseUntil = 0;
+let touchInfo = null;
 
 /* ── 유틸 ─────────────────────────── */
 const pad = n => String(n).padStart(2, '0');
 const fmt = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const todayDate = () => { const t = new Date(); return new Date(t.getFullYear(), t.getMonth(), t.getDate()); };
 const addDays = (d, n) => { const r = new Date(d); r.setDate(r.getDate() + n); return r; };
 const startOfWeek = d => addDays(d, -d.getDay());
-const parseTime = t => (!t ? Infinity : ((+t.slice(0, 2)) * 60 + (+t.slice(3, 5))));
+const parseHM = t => (typeof t === 'string' && HHMM.test(t)) ? (+t.slice(0, 2)) * 60 + (+t.slice(3, 5)) : null;
+const toHM = m => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-const esc = s => s.replace(/[&<>"']/g, c =>
+const esc = s => String(s).replace(/[&<>"']/g, c =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const isValidEvent = e =>
-  e && typeof e.title === 'string' && typeof e.date === 'string' &&
-  /^\d{4}-\d{2}-\d{2}$/.test(e.date);
+  e && typeof e === 'object' && typeof e.title === 'string' && typeof e.date === 'string' && DATE_RE.test(e.date);
 // 기간 필드 정규화: date만 있는 기존 일정은 start=date, end=date로 처리 (하위호환)
 const evStart = e => e.start || e.date;
 const evEnd = e => e.end || e.date;
+const covers = (e, ds) => evStart(e) <= ds && ds <= evEnd(e);
+const isSpan = e => evStart(e) !== evEnd(e);
+
+function contrastText(hex) {
+  const c = hex.replace('#', '');
+  const rgb = [0, 2, 4].map(i => parseInt(c.slice(i, i + 2), 16) / 255)
+    .map(v => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)));
+  const L = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+  const white = 1.05 / (L + 0.05);
+  const black = (L + 0.05) / 0.05;
+  return white >= black ? '#ffffff' : '#111111';
+}
+function iconSvg(name, cls) {
+  const body = ICON_PATHS[name] || ICON_PATHS.calendar;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"${cls ? ` class="${cls}"` : ''} aria-hidden="true">${body}</svg>`;
+}
+const EDIT_ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></svg>';
+const TRASH_ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>';
+
+function normalizeCategories(arr) {
+  const out = [];
+  const seen = new Set();
+  if (Array.isArray(arr)) {
+    for (const raw of arr) {
+      if (!raw || typeof raw !== 'object') continue;
+      if (typeof raw.id !== 'string' || !raw.id.trim() || seen.has(raw.id)) continue;
+      if (typeof raw.name !== 'string' || !raw.name.trim()) continue;
+      if (typeof raw.color !== 'string' || !COLOR_RE.test(raw.color)) continue;
+      seen.add(raw.id);
+      const type = raw.id === 'default' ? 'allday' : (CATEGORY_TYPES.includes(raw.type) ? raw.type : 'allday');
+      out.push({
+        id: raw.id,
+        name: raw.name.trim().slice(0, 50),
+        description: typeof raw.description === 'string' ? raw.description.slice(0, 200) : '',
+        color: raw.color.toLowerCase(),
+        icon: ICONS.includes(raw.icon) ? raw.icon : 'calendar',
+        type
+      });
+    }
+  }
+  const di = out.findIndex(c => c.id === 'default');
+  if (di === -1) out.unshift({ ...DEFAULT_CATEGORY });
+  else out[di] = { ...out[di], name: '기본', type: 'allday' };
+  return out;
+}
+const getDefaultCategory = () => categories.find(c => c.id === 'default') || { ...DEFAULT_CATEGORY };
+function resolveCategory(e) {
+  if (!e.categoryId) return null;
+  return categories.find(c => c.id === e.categoryId) || getDefaultCategory();
+}
+
+/* ── 일정 종류/시간 해석 (레거시 변환 포함) ── */
+function inferLegacyTimes(e) {
+  if (!e || evStart(e) !== evEnd(e)) return null;
+  const m = parseHM(e.time);
+  if (m === null) return null;
+  if (m + 60 > 23 * 60 + 59) return null; // 종료 시각이 23:59를 넘으면 일간일정
+  return { startTime: e.time, endTime: toHM(m + 60) };
+}
+function effectiveEventType(e) {
+  if (e.type === 'timed' || e.type === 'allday') return e.type;
+  return inferLegacyTimes(e) ? 'timed' : 'allday';
+}
+const hasRecurrence = e => e && RECURRENCES.includes(e.recurrence);
+const categoryKind = c => (c && CATEGORY_TYPES.includes(c.type)) ? c.type : 'allday';
+const eventDisplayKind = e => hasRecurrence(e) ? 'recurring' : effectiveEventType(e);
+function eventTimes(e) {
+  if (effectiveEventType(e) !== 'timed') return null;
+  if (e.type === 'timed') {
+    const sm = parseHM(e.startTime), em = parseHM(e.endTime);
+    if (sm !== null && em !== null && (isSpan(e) || em > sm)) return { startTime: e.startTime, endTime: e.endTime };
+  }
+  return inferLegacyTimes(e) || { startTime: '09:00', endTime: '10:00' };
+}
+function eventSortMinutes(e) {
+  const t = eventTimes(e);
+  return t ? parseHM(t.startTime) : Infinity;
+}
+function eventInlineStyle(e, solid) {
+  const cat = resolveCategory(e);
+  if (cat) {
+    const fg = contrastText(cat.color);
+    return `background:${cat.color};border-color:${cat.color};color:${fg}`;
+  }
+  const c = COLOR_RE.test(e.color || '') ? e.color : '#4f8cff';
+  if (solid) {
+    const fg = contrastText(c);
+    return `background:${c};border-color:${c};color:${fg}`;
+  }
+  return `background:${c}2e;border-color:${c};color:${c}`;
+}
+const chipIconHTML = cat => `<span class="chip-icon">${iconSvg(cat.icon)}</span>`;
 
 /* ── 저장소 (서버 API — 기기 공유) ─── */
+function sanitizeEvent(e) {
+  const out = { ...e };
+  if (!hasRecurrence(out)) {
+    delete out.recurrence;
+    delete out.repeatUntil;
+  } else if (out.repeatUntil !== undefined
+      && (typeof out.repeatUntil !== 'string' || !DATE_RE.test(out.repeatUntil) || !out.repeatUntil)) {
+    delete out.repeatUntil;
+  }
+  return out;
+}
 async function apiLoad() {
   try {
-    const r = await fetch(STORAGE_KEY, { cache: 'no-store' });
+    const r = await fetch(EVENTS_API, { cache: 'no-store' });
     const arr = await r.json();
-    return Array.isArray(arr) ? arr.filter(isValidEvent) : [];
+    return Array.isArray(arr) ? arr.filter(isValidEvent).map(sanitizeEvent) : [];
   } catch { return []; }
 }
 async function apiSave(arr) {
   try {
-    const r = await fetch(STORAGE_KEY, {
+    const r = await fetch(EVENTS_API, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(arr)
+    });
+    return r.ok;
+  } catch { return false; }
+}
+async function apiLoadCategories() {
+  try {
+    const r = await fetch(CATEGORIES_API, { cache: 'no-store' });
+    if (!r.ok) return null;
+    return normalizeCategories(await r.json());
+  } catch { return null; }
+}
+async function apiSaveCategories(arr) {
+  try {
+    const r = await fetch(CATEGORIES_API, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(arr)
@@ -384,7 +1049,7 @@ async function persist(mutate) {
   if (!ok) alert('저장에 실패했습니다. 네트워크 상태를 확인해 주세요.');
 }
 
-/* ── 한국 공휴일 (date.nager.kr, 메모리 캐시) ── */
+/* ── 한국 공휴일 (date.nager.at, 메모리 캐시) ── */
 const holidayCache = new Map(); // year → { map, promise }
 function holidayData(year) {
   let entry = holidayCache.get(year);
@@ -410,47 +1075,333 @@ function ensureHolidays(years) {
   if (pending.length) Promise.all(pending).then(render).catch(() => {});
 }
 
-/* ── 일정 조회 ─────────────────────── */
-const covers = (e, ds) => evStart(e) <= ds && ds <= evEnd(e);
-const isSpan = e => evStart(e) !== evEnd(e);
-// 칸 내 표시 순서: 기간 일정(눈에 띄게 앞) → 시작일순 → 시간순 → 제목순
-const eventsFor = ds =>
-  events.filter(e => covers(e, ds)).sort((a, b) => {
+/* ── 일정 조회 / 반복 회차 계산 ────── */
+const dayNum = ds => { const [y, m, d] = ds.split('-').map(Number); return Date.UTC(y, m - 1, d) / 86400000; };
+const ymdDate = ds => { const [y, m, d] = ds.split('-').map(Number); return new Date(y, m - 1, d); };
+function isOccurrenceOn(e, ds) {
+  if (!hasRecurrence(e) || ds < e.date) return false;
+  if (e.repeatUntil && ds > e.repeatUntil) return false;
+  if (e.recurrence === 'daily') return true;
+  if (e.recurrence === 'weekly') return (dayNum(ds) - dayNum(e.date)) % 7 === 0;
+  const s = ymdDate(e.date), d = ymdDate(ds);
+  if (e.recurrence === 'monthly') return d.getDate() === s.getDate();
+  if (e.recurrence === 'yearly') return d.getMonth() === s.getMonth() && d.getDate() === s.getDate();
+  return false;
+}
+function getDisplayEvents(rangeStart, rangeEnd) {
+  const out = [];
+  const start = ymdDate(rangeStart), end = ymdDate(rangeEnd);
+  for (const e of events) {
+    if (!hasRecurrence(e)) { out.push(e); continue; }
+    for (let d = new Date(start); d <= end; d = addDays(d, 1)) {
+      const ds = fmt(d);
+      if (isOccurrenceOn(e, ds)) {
+        out.push({
+          ...e, id: e.id, seriesId: e.id, occurrenceDate: ds,
+          date: ds, start: undefined, end: undefined,
+          startTime: undefined, endTime: undefined, time: undefined, type: 'allday'
+        });
+      }
+    }
+  }
+  return sortDisplayEvents(out);
+}
+function sortDisplayEvents(list) {
+  return list.slice().sort((a, b) => {
     const sa = isSpan(a) ? 0 : 1, sb = isSpan(b) ? 0 : 1;
     if (sa !== sb) return sa - sb;
     return evStart(a).localeCompare(evStart(b))
-      || parseTime(a.time) - parseTime(b.time)
+      || eventSortMinutes(a) - eventSortMinutes(b)
       || (a.title || '').localeCompare(b.title || '', 'ko');
   });
+}
+const eventsForDay = (displayEvents, ds) => sortDisplayEvents(displayEvents.filter(e => covers(e, ds)));
 
-/* ── 렌더링 ───────────────────────── */
-function chipHTML(e, ds) {
+/* ── 막대 조각 / 레인 배치 ──────────── */
+function timeFrac(t) {
+  const m = parseHM(t);
+  if (m === null) return null;
+  return Math.max(0, Math.min(1, (m - GRID_START) / GRID_MIN));
+}
+function buildEventPieces(e, visibleDays) {
   const s = evStart(e), en = evEnd(e);
-  const seg = s !== en ? (ds === s ? ' seg-start' : ds === en ? ' seg-end' : ' seg-mid') : '';
-  const t = (e.time && ds === s)
-    ? `<span class="chip-time">${esc(e.time)}</span>` : '';
-  return `<button type="button" class="event-chip${seg}" data-id="${e.id}"${e.time ? ` data-time="${esc(e.time)}"` : ''} `
-    + `style="background:${e.color}2e;border-color:${e.color};color:${e.color}">`
-    + `${t}${esc(e.title)}</button>`;
+  const pieces = [];
+  visibleDays.forEach((d, idx) => {
+    const ds = fmt(d);
+    if (ds >= s && ds <= en) pieces.push({ idx, ds, fracL: 0, fracR: 1 });
+  });
+  return { pieces };
+}
+// 다일 시간일정: 시작일은 시작시간~100%, 중간일은 0~100%, 종료일은 0~종료시간
+function buildTimedSpanPieces(e, visibleDays) {
+  const s = evStart(e), en = evEnd(e);
+  const times = eventTimes(e) || { startTime: '09:00', endTime: '10:00' };
+  const sf = timeFrac(times.startTime), ef = timeFrac(times.endTime);
+  const startFrac = sf === null ? 0 : sf;
+  const endFrac = ef === null ? 1 : ef;
+  const pieces = [];
+  visibleDays.forEach((d, idx) => {
+    const ds = fmt(d);
+    if (ds < s || ds > en) return;
+    let fracL = 0, fracR = 1;
+    if (ds === s) fracL = startFrac;
+    if (ds === en) fracR = endFrac;
+    const min = fracR - fracL <= 1e-6;
+    pieces.push({
+      idx, ds, fracL, fracR, min, rightEdge: fracL >= 0.5,
+      isFirst: ds === s, isLast: ds === en
+    });
+  });
+  const count = pieces.length;
+  pieces.forEach((p, i) => {
+    p.seg = count === 1 ? '' : i === 0 ? ' seg-start' : i === count - 1 ? ' seg-end' : ' seg-mid';
+  });
+  return { pieces };
+}
+function renderKey(e) { return e.occurrenceDate ? `${e.id}@${e.occurrenceDate}` : e.id; }
+function prepareBarEvents(displayEvents, visibleDays) {
+  const firstStr = fmt(visibleDays[0]), lastStr = fmt(visibleDays[visibleDays.length - 1]);
+  const allday = displayEvents.filter(e => effectiveEventType(e) === 'allday'
+    && evStart(e) <= lastStr && evEnd(e) >= firstStr);
+  const out = [];
+  for (const e of sortDisplayEvents(allday)) {
+    const built = buildEventPieces(e, visibleDays);
+    if (!built.pieces.length) continue;
+    const count = built.pieces.length;
+    const pieces = built.pieces.map((p, i) => ({
+      ...p,
+      seg: count === 1 ? '' : i === 0 ? ' seg-start' : i === count - 1 ? ' seg-end' : ' seg-mid'
+    }));
+    out.push({ e, pieces });
+  }
+  return out;
+}
+function assignRowLanes(items) {
+  items.sort((a, b) => evStart(a.e).localeCompare(evStart(b.e))
+    || (a.e.title || '').localeCompare(b.e.title || '', 'ko'));
+  const occupied = [];
+  for (const it of items) {
+    const cols = it.pieces.map(p => p.idx);
+    let lane = 0;
+    while (occupied[lane] && cols.some(c => occupied[lane].has(c))) lane++;
+    if (!occupied[lane]) occupied[lane] = new Set();
+    cols.forEach(c => occupied[lane].add(c));
+    it.lane = lane;
+  }
+  return occupied.length;
+}
+function barPieceHTML(e, p, lane, cols, label) {
+  const cat = resolveCategory(e);
+  const pos = `left:${(p.idx + p.fracL) / cols * 100}%;width:${(p.fracR - p.fracL) / cols * 100}%;`;
+  const top = `top:calc(var(--bar-top) + ${lane} * (var(--bar-h) + var(--bar-gap)));`;
+  const cls = `event-chip bar-piece${p.seg}${label ? '' : ' bar-bare'}`;
+  const inner = label
+    ? `${cat ? chipIconHTML(cat) : ''}<span class="chip-title">${esc(e.title)}</span>`
+    : '';
+  const id = e.occurrenceDate ? (e.seriesId || e.id) : e.id;
+  return `<button type="button" class="${cls}" data-id="${esc(id)}" `
+    + `data-bar-key="${esc(renderKey(e))}" data-occurrence="${esc(e.occurrenceDate || '')}" `
+    + `style="${eventInlineStyle(e, true)};${pos}${top}">${inner}</button>`;
+}
+// 월간 시간일정: 하루 칸에서 09:00=0%, 18:00=100% 위치의 가로 막대
+function monthTimedHTML(e, p, lane, cols, showLabel) {
+  const cat = resolveCategory(e);
+  const times = eventTimes(e);
+  let pos;
+  if (p.min) {
+    const edgePct = (p.idx + (p.rightEdge ? 1 : 0)) / cols * 100;
+    pos = `left:${edgePct}%;width:2px;${p.rightEdge ? 'transform:translateX(-100%);' : ''}`;
+  } else {
+    pos = `left:${(p.idx + p.fracL) / cols * 100}%;width:${(p.fracR - p.fracL) / cols * 100}%;`;
+  }
+  const top = `top:calc(var(--bar-top) + ${lane} * (var(--bar-h) + var(--bar-gap)));`;
+  return `<button type="button" class="event-chip timed-chip month-timed${p.min ? ' bar-min' : ''}${p.seg || ''}" `
+    + `data-id="${esc(e.id)}" data-start="${esc(times ? times.startTime : '')}" `
+    + `data-end="${esc(times ? times.endTime : '')}" data-lane="${lane}" data-col="${p.idx}" `
+    + `style="${eventInlineStyle(e)};${pos}${top}">`
+    + `${showLabel ? `${cat ? chipIconHTML(cat) : ''}<span class="chip-title">${esc(e.title)}</span>` : ''}`
+    + `</button>`;
+}
+
+
+// 주간·일간: 다일 시간일정의 날짜별 시간표 슬라이스 (시작일/종료일/중간일)
+function timedSlice(e, ds) {
+  if (effectiveEventType(e) !== 'timed' || !isSpan(e) || !covers(e, ds)) return null;
+  const t = eventTimes(e);
+  if (!t) return null;
+  const s = evStart(e), en = evEnd(e);
+  if (ds === s) {
+    return { startTime: t.startTime, endTime: toHM(GRID_END), labelStart: t.startTime, labelEnd: null };
+  }
+  if (ds === en) {
+    return { startTime: toHM(GRID_START), endTime: t.endTime, labelStart: null, labelEnd: t.endTime };
+  }
+  return { startTime: toHM(GRID_START), endTime: toHM(GRID_END), labelStart: null, labelEnd: null };
+}
+
+function timedBarLayout(list) {
+  const items = list.map(entry => {
+    const e = entry.e || entry;
+    const slice = entry.slice || null;
+    const t = eventTimes(e);
+    const sMin = parseHM(slice ? slice.startTime : t.startTime);
+    const eMin = parseHM(slice ? slice.endTime : t.endTime);
+    const clampedS = Math.min(GRID_END, Math.max(GRID_START, sMin));
+    const clampedE = Math.min(GRID_END, Math.max(GRID_START, eMin));
+    let effS = clampedS, effE = clampedE;
+    if (eMin <= GRID_START) { effS = GRID_START; effE = GRID_START + 20; }
+    else if (sMin >= GRID_END) { effS = GRID_END - 20; effE = GRID_END; }
+    else if (effE - effS < 20) effE = Math.min(GRID_END, effS + 20);
+    return {
+      e,
+      startTime: slice ? slice.labelStart : t.startTime,
+      endTime: slice ? slice.labelEnd : t.endTime,
+      evStartTime: t.startTime, evEndTime: t.endTime,
+      sliceStart: slice ? slice.startTime : t.startTime,
+      sliceEnd: slice ? slice.endTime : t.endTime,
+      sMin, eMin, clampedS, clampedE, effS, effE
+    };
+  }).sort((a, b) => a.sMin - b.sMin || a.eMin - b.eMin || (a.e.title || '').localeCompare(b.e.title || '', 'ko'));
+
+  const result = [];
+  let cluster = [];
+  let clusterEnd = -Infinity;
+  function flush() {
+    if (!cluster.length) return;
+    const laneEnds = [];
+    for (const it of cluster) {
+      let lane = laneEnds.findIndex(end => end <= it.effS);
+      if (lane === -1) { lane = laneEnds.length; laneEnds.push(it.effE); }
+      else laneEnds[lane] = it.effE;
+      it.lane = lane;
+    }
+    const lanes = laneEnds.length;
+    for (const it of cluster) { it.lanes = lanes; result.push(it); }
+    cluster = [];
+    clusterEnd = -Infinity;
+  }
+  for (const it of items) {
+    if (cluster.length && it.effS >= clusterEnd) flush();
+    if (!cluster.length) clusterEnd = it.effE;
+    else clusterEnd = Math.max(clusterEnd, it.effE);
+    cluster.push(it);
+  }
+  flush();
+  return result;
+}
+
+function timedBarHTML(it) {
+  const e = it.e;
+  const cat = resolveCategory(e);
+  const icon = cat ? chipIconHTML(cat) : '';
+  const top = 4 + it.lane * 26;
+  const isEdgeStart = it.eMin <= GRID_START;
+  const isEdgeEnd = it.sMin >= GRID_END;
+  let posStyle;
+  if (isEdgeStart) posStyle = `left:0;width:140px;top:${top}px;height:24px;`;
+  else if (isEdgeEnd) posStyle = `right:0;width:140px;top:${top}px;height:24px;`;
+  else {
+    const leftPct = (it.effS - GRID_START) / GRID_MIN * 100;
+    const widthPct = (it.effE - it.effS) / GRID_MIN * 100;
+    posStyle = `left:${leftPct}%;width:${widthPct}%;top:${top}px;height:24px;`;
+  }
+  const edgeCls = isEdgeStart ? ' edge-start' : (isEdgeEnd ? ' edge-end' : '');
+  return `<button type="button" class="timed-bar${edgeCls}" data-id="${esc(e.id)}" `
+    + `data-start="${esc(it.evStartTime)}" data-end="${esc(it.evEndTime)}" `
+    + `data-slice-start="${esc(it.sliceStart)}" data-slice-end="${esc(it.sliceEnd)}" `
+    + `data-lane="${it.lane}" data-lanes="${it.lanes}" `
+    + `style="${eventInlineStyle(e)};${posStyle}">`
+    + `${it.startTime ? `<span class="bar-time bar-start">&lt;${esc(it.startTime)}&gt;</span>` : ''}`
+    + `<span class="bar-main">${icon}<span class="bar-title">${esc(e.title)}</span></span>`
+    + `${it.endTime ? `<span class="bar-time bar-end">&lt;${esc(it.endTime)}&gt;</span>` : ''}`
+    + `</button>`;
+}
+
+function updateCompactBars() {
+  document.querySelectorAll('.timed-bar').forEach(bar => {
+    bar.classList.toggle('compact', bar.offsetWidth < 140);
+  });
+  document.querySelectorAll('.month-timed').forEach(bar => {
+    bar.classList.toggle('compact', bar.offsetWidth < 64);
+  });
+}
+
+function weekAlldayHTML(e, p, label) {
+  const cat = resolveCategory(e);
+  const cls = `event-chip week-allday-bar${p.seg || ''}${label ? '' : ' bar-bare'}`;
+  const inner = label
+    ? `${cat ? chipIconHTML(cat) : ''}<span class="chip-title">${esc(e.title)}</span>`
+    : '';
+  const id = e.occurrenceDate ? (e.seriesId || e.id) : e.id;
+  return `<button type="button" class="${cls}" data-id="${esc(id)}" `
+    + `data-bar-key="${esc(renderKey(e))}" data-occurrence="${esc(e.occurrenceDate || '')}" `
+    + `style="${eventInlineStyle(e, true)}">${inner}</button>`;
+}
+
+function renderWeek(days, todayStr, holi, displayEvents) {
+  let html = '<div class="schedule week-schedule">';
+  html += '<div class="week-head"><div class="week-corner"></div><div class="week-axis">';
+  for (let h = 9; h <= 18; h++) {
+    html += `<span class="week-axis-label" style="left:${(h - 9) / 9 * 100}%">${pad(h)}:00</span>`;
+  }
+  html += '</div></div>';
+
+  const prepared = prepareBarEvents(displayEvents, days);
+  days.forEach((d, di) => {
+    const ds = fmt(d);
+    html += `<div class="ws-row" data-date="${ds}">`;
+    const cls = ['week-dow', 'date-target'];
+    if (ds === todayStr) cls.push('today');
+    if (d.getDay() === 0 || d.getDay() === 6) cls.push('weekend');
+    const hname = holi[ds];
+    if (hname) cls.push('holiday');
+    html += `<div class="${cls.join(' ')}" data-date="${ds}">`
+      + `<span class="dow">${DOW[d.getDay()]}</span>`
+      + `<span class="week-date">${d.getMonth() + 1}/${d.getDate()}</span>`
+      + (hname ? `<span class="holiday-name" title="${esc(hname)}">${esc(hname)}</span>` : '')
+      + '</div>';
+
+    html += `<div class="week-time"><div class="week-allday date-target" data-date="${ds}">`;
+    for (const it of prepared) {
+      const piece = it.pieces.find(p => p.idx === di);
+      if (piece) html += weekAlldayHTML(it.e, piece, piece.idx === it.pieces[0].idx);
+    }
+    html += '</div>';
+
+    const timed = eventsForDay(displayEvents, ds)
+      .filter(e => effectiveEventType(e) === 'timed')
+      .map(e => ({ e, slice: timedSlice(e, ds) }));
+    const layout = timedBarLayout(timed);
+    let maxLanes = 1;
+    for (const it of layout) maxLanes = Math.max(maxLanes, it.lane + 1, it.lanes || 1);
+    const gridH = Math.max(34, maxLanes * 26 + 8);
+    let hours = '';
+    for (let i = 0; i < 9; i++) hours += '<div class="week-hour"></div>';
+    html += `<div class="week-grid" data-date="${ds}" style="height:${gridH}px">`
+      + `<div class="week-hours" aria-hidden="true">${hours}</div>`
+      + layout.map(timedBarHTML).join('')
+      + '</div></div></div>';
+  });
+  return html + '</div>';
 }
 
 function render() {
   const cal = $('#calendar');
   const title = $('#labelTitle');
-  const todayStr = fmt(new Date());
+  const todayStr = fmt(todayDate());
+  const anchor = state.anchor;
   let start, cells;
 
   if (state.view === 'month') {
-    const first = new Date(state.year, state.month, 1);
-    title.textContent = `${state.year}년 ${state.month + 1}월`;
+    const first = new Date(anchor.getFullYear(), anchor.getMonth(), 1);
     start = addDays(first, -first.getDay());
     cells = 42; // 항상 6주 그리드
+    title.textContent = `${anchor.getFullYear()}년 ${anchor.getMonth() + 1}월`;
   } else {
-    start = startOfWeek(state.anchor);
+    start = startOfWeek(anchor);
     const end = addDays(start, 6);
-    title.textContent = `${start.getMonth() + 1}월 ${start.getDate()}일 ~ `
-      + `${end.getMonth() + 1}월 ${end.getDate()}일`;
     cells = 7;
+    title.textContent = `${start.getMonth() + 1}월 ${start.getDate()}일 ~ ${end.getMonth() + 1}월 ${end.getDate()}일`;
   }
 
   const endD = addDays(start, cells - 1);
@@ -462,109 +1413,488 @@ function render() {
     if (m) Object.assign(holi, m);
   }
 
-  cal.className = `calendar ${state.view}`;
-  let html = '<div class="dow-row">'
-    + DOW.map(d => `<div class="dow">${d}</div>`).join('') + '</div><div class="days-grid">';
+  const visibleDays = [];
+  for (let i = 0; i < cells; i++) visibleDays.push(addDays(start, i));
+  const displayEvents = getDisplayEvents(fmt(start), fmt(endD));
 
-  for (let i = 0; i < cells; i++) {
-    const d = addDays(start, i);
-    const ds = fmt(d);
-    const cls = ['day-cell'];
-    if (state.view === 'month' && d.getMonth() !== state.month) cls.push('other');
-    if (ds === todayStr) cls.push('today');
-    if (d.getDay() === 0 || d.getDay() === 6) cls.push('weekend');
-    const hname = holi[ds];
-    if (hname) cls.push('holiday');
-    html += `<div class="${cls.join(' ')}" data-date="${ds}">`
-      + `<div class="date-row"><span class="date-num">${d.getDate()}</span>`
-      + (hname ? `<span class="holiday-name" title="${esc(hname)}">${esc(hname)}</span>` : '')
-      + `</div>`
-      + eventsFor(ds).map(e => chipHTML(e, ds)).join('') + '</div>';
+  cal.className = `calendar ${state.view}`;
+  if (state.view === 'month') {
+    const prepared = prepareBarEvents(displayEvents, visibleDays);
+    const timedSpans = sortDisplayEvents(displayEvents.filter(e =>
+      effectiveEventType(e) === 'timed' && isSpan(e)
+    )).map(e => ({ e, pieces: buildTimedSpanPieces(e, visibleDays).pieces }))
+      .filter(it => it.pieces.length);
+    let html = '<div class="dow-row">'
+      + DOW.map(d => `<div class="dow">${d}</div>`).join('') + '</div><div class="days-grid">';
+    for (let row = 0; row < 6; row++) {
+      const rowStart = row * 7;
+      const rowDays = visibleDays.slice(rowStart, rowStart + 7);
+      const rowItems = [];
+      for (const it of prepared) {
+        const pcs = it.pieces.filter(p => p.idx >= rowStart && p.idx < rowStart + 7)
+          .map(p => ({ ...p, idx: p.idx - rowStart }));
+        if (pcs.length) rowItems.push({ e: it.e, pieces: pcs });
+      }
+      for (const it of timedSpans) {
+        const pcs = it.pieces.filter(p => p.idx >= rowStart && p.idx < rowStart + 7)
+          .map(p => ({ ...p, idx: p.idx - rowStart }));
+        if (pcs.length) rowItems.push({ e: it.e, pieces: pcs, timed: true });
+      }
+      rowDays.forEach((d, c) => {
+        const ds = fmt(d);
+        const timed = eventsForDay(displayEvents, ds).filter(e =>
+          effectiveEventType(e) === 'timed' && !isSpan(e)
+        );
+        for (const e of timed) {
+          const times = eventTimes(e);
+          if (!times) continue;
+          const fracL = timeFrac(times.startTime), fracR = timeFrac(times.endTime);
+          if (fracL === null || fracR === null) continue;
+          const min = fracR - fracL <= 1e-6;
+          const piece = min
+            ? { idx: c, fracL, fracR, min: true, rightEdge: fracL >= 0.5 }
+            : { idx: c, fracL, fracR, min: false };
+          rowItems.push({ e, pieces: [piece], timed: true });
+        }
+      });
+      const lanes = assignRowLanes(rowItems);
+      html += '<div class="week-row">';
+      rowDays.forEach((d, c) => {
+        const ds = fmt(d);
+        const cls = ['day-cell', 'date-target'];
+        if (d.getMonth() !== anchor.getMonth() || d.getFullYear() !== anchor.getFullYear()) cls.push('other');
+        if (ds === todayStr) cls.push('today');
+        if (d.getDay() === 0 || d.getDay() === 6) cls.push('weekend');
+        const hname = holi[ds];
+        if (hname) cls.push('holiday');
+        html += `<div class="${cls.join(' ')}" data-date="${ds}">`
+          + `<div class="date-row"><span class="date-num">${d.getDate()}</span>`
+          + (hname ? `<span class="holiday-name" title="${esc(hname)}">${esc(hname)}</span>` : '')
+          + '</div>'
+          + `<div style="height:calc(2px + ${lanes} * (var(--bar-h) + var(--bar-gap)))"></div></div>`;
+      });
+      html += '<div class="week-bars">'
+        + rowItems.map(it => (it.timed
+          ? it.pieces.map((p, i) => monthTimedHTML(it.e, p, it.lane, 7, i === 0)).join('')
+          : it.pieces.map((p, i) => barPieceHTML(it.e, p, it.lane, 7, i === 0)).join(''))).join('')
+        + '</div></div>';
+    }
+    cal.innerHTML = html + '</div>';
+  } else {
+    cal.innerHTML = renderWeek(visibleDays, todayStr, holi, displayEvents);
   }
-  cal.innerHTML = html + '</div>';
+  updateCompactBars();
 }
 
-/* ── 이동 ─────────────────────────── */
+/* ── 이동 / 보기 ───────────────────── */
 function go(n) {
+  const a = state.anchor;
   if (state.view === 'month') {
-    const d = new Date(state.year, state.month + n, 1);
-    state.year = d.getFullYear();
-    state.month = d.getMonth();
+    const y = a.getFullYear(), m = a.getMonth() + n;
+    const last = new Date(y, m + 1, 0).getDate();
+    state.anchor = new Date(y, m, Math.min(a.getDate(), last));
   } else {
-    state.anchor = addDays(state.anchor, n * 7);
+    state.anchor = addDays(a, n * 7);
   }
   render();
 }
 function goToday() {
-  const t = new Date();
-  state.year = t.getFullYear();
-  state.month = t.getMonth();
-  state.anchor = startOfWeek(t);
+  state.anchor = todayDate();
   render();
+}
+function updateViewButtons() {
+  $('#viewMonth').classList.toggle('active', state.view === 'month');
+  $('#viewWeek').classList.toggle('active', state.view === 'week');
 }
 function setView(v) {
-  state.view = v;
-  $('#viewMonth').classList.toggle('active', v === 'month');
-  $('#viewWeek').classList.toggle('active', v === 'week');
+  state.view = v === 'week' ? 'week' : 'month';
+  updateViewButtons();
   render();
 }
 
-/* ── 테마 (라이트/다크) ───────────── */
-function applyTheme(t) {
-  document.documentElement.dataset.theme = t;
-  $('#btnTheme').textContent = t === 'light' ? '🌙' : '☀️';
+/* ── 카테고리 UI ───────────────────── */
+function renderCategoryList() {
+  const list = $('#catList');
+  if (!categories.length) {
+    list.innerHTML = '<div class="cat-empty">카테고리가 없습니다.</div>';
+    return;
+  }
+  list.innerHTML = categories.map(c => {
+    const fg = contrastText(c.color);
+    return `<div class="cat-item" data-id="${esc(c.id)}">`
+      + `<span class="cat-badge" style="background:${c.color};color:${fg}">${iconSvg(c.icon)}</span>`
+      + `<span class="cat-info"><span class="cat-name">${esc(c.name)}</span>`
+      + (c.description ? `<span class="cat-desc">${esc(c.description)}</span>` : '')
+      + `</span><span class="cat-type-tag type-${categoryKind(c)}">${CATEGORY_TYPE_SHORT[categoryKind(c)]}</span><span class="cat-actions">`
+      + `<button type="button" class="cat-edit btn-icon" data-id="${esc(c.id)}" aria-label="${esc(c.name)} 수정" title="수정">${EDIT_ICON}</button>`
+      + (c.id === 'default' ? '' : `<button type="button" class="cat-del btn-icon" data-id="${esc(c.id)}" aria-label="${esc(c.name)} 삭제" title="삭제">${TRASH_ICON}</button>`)
+      + `</span></div>`;
+  }).join('');
 }
-function initTheme() {
-  let t = 'dark';
-  try { t = localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark'; } catch (e) {}
-  applyTheme(t);
-  $('#btnTheme').onclick = () => {
-    const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
-    try { localStorage.setItem(THEME_KEY, next); } catch (e) {}
-    applyTheme(next);
+function openCategoryPopover() {
+  renderCategoryList();
+  $('#catPopover').hidden = false;
+  $('#btnCategory').setAttribute('aria-expanded', 'true');
+}
+function closeCategoryPopover() {
+  $('#catPopover').hidden = true;
+  $('#btnCategory').setAttribute('aria-expanded', 'false');
+  $('#catAddArea').hidden = true;
+  $('#catAddToggle').setAttribute('aria-expanded', 'false');
+}
+function toggleCategoryPopover() {
+  if ($('#catPopover').hidden) openCategoryPopover();
+  else closeCategoryPopover();
+}
+
+function renderCatPicker() {
+  $('#catIconGrid').innerHTML = ICONS.map(name =>
+    `<button type="button" class="icon-cell${name === catSelectedIcon ? ' selected' : ''}" data-icon="${name}" `
+    + `aria-label="아이콘 ${name}" aria-pressed="${name === catSelectedIcon}">${iconSvg(name)}</button>`).join('');
+  $('#catPalette').innerHTML = PALETTE.map(color =>
+    `<button type="button" class="palette-cell${color.toLowerCase() === catSelectedColor.toLowerCase() ? ' selected' : ''}" `
+    + `data-color="${color}" style="background:${color}" aria-label="색상 ${color}" aria-pressed="${color.toLowerCase() === catSelectedColor.toLowerCase()}"></button>`).join('');
+  const locked = catEditingId === 'default';
+  const type = locked ? 'allday' : catSelectedType;
+  for (const t of CATEGORY_TYPES) {
+    const btn = $(`#catType${t[0].toUpperCase() + t.slice(1)}`);
+    if (!btn) continue;
+    btn.classList.toggle('active', t === type);
+    btn.setAttribute('aria-pressed', String(t === type));
+    btn.disabled = locked;
+  }
+}
+function showCatError(msg) {
+  const el = $('#catModalError');
+  el.textContent = msg || '';
+  el.hidden = !msg;
+}
+function openCategoryModal(cat, opts) {
+  closeCategoryPopover();
+  catEditingId = cat ? cat.id : null;
+  catSelectedIcon = cat ? cat.icon : ICONS[0];
+  catSelectedColor = cat ? cat.color : PALETTE[0];
+  catSelectedType = cat ? categoryKind(cat) : (opts && CATEGORY_TYPES.includes(opts.type) ? opts.type : 'allday');
+  if (cat && cat.id === 'default') catSelectedType = 'allday';
+  catModalForTimedSlot = !!(opts && opts.forTimedSlot);
+  $('#catModalHeading').textContent = cat ? '카테고리 수정' : '카테고리 추가';
+  const nameInput = $('#catName');
+  nameInput.disabled = !!(cat && cat.id === 'default');
+  nameInput.value = cat ? cat.name : '';
+  $('#catDesc').value = cat ? (cat.description || '') : '';
+  showCatError('');
+  renderCatPicker();
+  $('#catModalBackdrop').hidden = false;
+  if (!nameInput.disabled) nameInput.focus();
+}
+function closeCategoryModal() {
+  $('#catModalBackdrop').hidden = true;
+  catEditingId = null;
+  showCatError('');
+}
+function cancelCategoryModal() {
+  const backToTimed = catModalForTimedSlot;
+  catModalForTimedSlot = false;
+  closeCategoryModal();
+  if (backToTimed) openTimedChooser();
+}
+async function saveCategory() {
+  const name = $('#catName').value.trim();
+  if (!name) { showCatError('이름을 입력해 주세요.'); $('#catName').focus(); return; }
+  if (!catEditingId && categories.some(c => c.name === name)) {
+    // 이름 중복은 허용하되 빈 이름만 막는다 (서버도 id만 유일성 검사)
+  }
+  const latest = await apiLoadCategories();
+  if (!latest) { showCatError('카테고리를 불러오지 못했습니다. 다시 시도해 주세요.'); return; }
+  const isDefault = catEditingId === 'default';
+  const id = catEditingId || uid();
+  const cat = {
+    id,
+    name: isDefault ? '기본' : name,
+    description: $('#catDesc').value.trim().slice(0, 200),
+    color: catSelectedColor.toLowerCase(),
+    icon: catSelectedIcon,
+    type: isDefault ? 'allday' : catSelectedType
   };
+  let next;
+  if (catEditingId) {
+    const idx = latest.findIndex(c => c.id === id);
+    next = latest.slice();
+    if (idx >= 0) next[idx] = cat; else next.push(cat);
+  } else {
+    next = [...latest, cat];
+  }
+  if (!next.some(c => c.id === 'default')) next.unshift({ ...DEFAULT_CATEGORY });
+  next = next.map(c => (c.id === 'default' ? { ...c, name: '기본', type: 'allday' } : c));
+  const ok = await apiSaveCategories(next);
+  if (!ok) { showCatError('저장에 실패했습니다. 다시 시도해 주세요.'); return; }
+  categories = normalizeCategories(next);
+  renderCategoryList();
+  const forTimedSlot = catModalForTimedSlot;
+  catModalForTimedSlot = false;
+  closeCategoryModal();
+  render();
+  if (forTimedSlot) {
+    const saved = categories.find(c => c.id === id);
+    if (saved && saved.type === 'timed' && pendingTimedSlot) {
+      const slot = pendingTimedSlot;
+      pendingTimedSlot = null;
+      openNewEventEditor({
+        date: slot.date, start: slot.date, end: slot.date, type: 'timed',
+        startTime: slot.startTime, endTime: slot.endTime,
+        categoryId: saved.id, timedOnly: true
+      });
+    } else {
+      openTimedChooser();
+    }
+  }
+}
+async function deleteCategory(id) {
+  if (id === 'default') return;
+  if (!confirm('이 카테고리를 삭제할까요? 이 카테고리를 쓰던 일정은 기본 카테고리로 표시됩니다.')) return;
+  const latest = await apiLoadCategories();
+  if (!latest) { alert('카테고리를 불러오지 못했습니다. 다시 시도해 주세요.'); return; }
+  const def = latest.find(c => c.id === 'default') || { ...DEFAULT_CATEGORY };
+  const next = [{ ...def, name: '기본' }, ...latest.filter(c => c.id !== id && c.id !== 'default')];
+  const ok = await apiSaveCategories(next);
+  if (!ok) { alert('카테고리 삭제에 실패했습니다.'); return; }
+  categories = normalizeCategories(next);
+  renderCategoryList();
+  render();
 }
 
-/* ── 모달 ─────────────────────────── */
-function renderSwatches() {
-  $('#colorRow').innerHTML = COLORS.map(c =>
-    `<button type="button" class="swatch${c === selectedColor ? ' active' : ''}" `
-    + `data-color="${c}" style="background:${c}" aria-label="색상 ${c}"></button>`).join('');
+/* ── 시간일정 카테고리 선택 팝업 ───── */
+function renderTimedChooser() {
+  const timed = categories.filter(c => categoryKind(c) === 'timed');
+  const list = $('#timedCatList');
+  const empty = $('#timedCatEmpty');
+  if (!timed.length) {
+    list.innerHTML = '';
+    empty.hidden = false;
+    return;
+  }
+  empty.hidden = true;
+  list.innerHTML = timed.map(c => {
+    const fg = contrastText(c.color);
+    return `<button type="button" class="cat-item timed-cat-pick" data-id="${esc(c.id)}">`
+      + `<span class="cat-badge" style="background:${c.color};color:${fg}">${iconSvg(c.icon)}</span>`
+      + `<span class="cat-info"><span class="cat-name">${esc(c.name)}</span></span>`
+      + `</button>`;
+  }).join('');
+}
+function openTimedChooser(slot) {
+  if (slot) pendingTimedSlot = slot;
+  if (!pendingTimedSlot) return;
+  renderTimedChooser();
+  $('#timedCatBackdrop').hidden = false;
+}
+function closeTimedChooser() {
+  $('#timedCatBackdrop').hidden = true;
+  pendingTimedSlot = null;
+}
+function chooseTimedCategory(id) {
+  const cat = categories.find(c => c.id === id && categoryKind(c) === 'timed');
+  if (!cat || !pendingTimedSlot) return;
+  const slot = pendingTimedSlot;
+  pendingTimedSlot = null;
+  $('#timedCatBackdrop').hidden = true;
+  openNewEventEditor({
+    date: slot.date, start: slot.date, end: slot.date, type: 'timed',
+    startTime: slot.startTime, endTime: slot.endTime,
+    categoryId: cat.id, timedOnly: true
+  });
 }
 
-function openModal(dateStr, ev) {
-  editing = ev ? ev.id : null;
-  selectedColor = ev ? ev.color : COLORS[0];
-  $('#evTitle').value = ev ? ev.title : '';
-  $('#evTime').value = (ev && ev.time) ? ev.time : '';
-  $('#evStart').value = ev ? evStart(ev) : dateStr;
-  $('#evEnd').value = ev ? evEnd(ev) : dateStr;
-  $('#modalHeading').textContent = ev ? '일정 수정' : '일정 추가';
-  $('#btnDelete').classList.toggle('hidden', !ev);
-  $('#modalBackdrop').dataset.date = dateStr;
-  renderSwatches();
+/* ── 일정 모달 ─────────────────────── */
+function eventPickerCategories() {
+  return modalTimedOnly ? categories.filter(c => categoryKind(c) === 'timed') : categories;
+}
+function renderEventCategoryPicker() {
+  const list = eventPickerCategories();
+  if (!list.some(c => c.id === modalCategoryId)) {
+    modalCategoryId = modalTimedOnly ? (list[0] ? list[0].id : 'default') : 'default';
+  }
+  $('#eventCategoryList').innerHTML = list.map(c => {
+    const sel = c.id === modalCategoryId;
+    const fg = contrastText(c.color);
+    const kind = categoryKind(c);
+    return `<button type="button" class="cat-pick${sel ? ' selected' : ''}" data-id="${esc(c.id)}" aria-pressed="${sel}">`
+      + `<span class="cat-badge" style="background:${c.color};color:${fg}">${iconSvg(c.icon)}</span>`
+      + `<span class="cat-pick-name">${esc(c.name)}</span><span class="cat-type-tag type-${kind}">${CATEGORY_TYPE_SHORT[kind]}</span></button>`;
+  }).join('');
+}
+function showEventError(msg) {
+  const el = $('#modalError');
+  el.textContent = msg || '';
+  el.hidden = !msg;
+}
+function setModalKindUI(kind) {
+  modalKind = kind;
+  $('#eventTypeDisplay').textContent = CATEGORY_TYPE_LABEL[kind];
+  $('#timeRow').hidden = kind !== 'timed';
+  $('#endDateField').hidden = kind === 'recurring';
+  $('#recurrenceRow').hidden = kind !== 'recurring';
+  $('#evEnd').disabled = false;
+  if (kind === 'recurring') {
+    if ($('#evStart').value) $('#evEnd').value = $('#evStart').value;
+  }
+}
+function applyModalKindTransition(newKind) {
+  const old = modalKind;
+  if (old === newKind) { setModalKindUI(newKind); return; }
+  let s = $('#evStart').value;
+  let en = $('#evEnd').value;
+  const seriesStart = s;
+  if (newKind === 'timed') {
+    if (old === 'recurring') { s = seriesStart; en = s; }
+    $('#evStart').value = s;
+    $('#evEnd').value = en || s;
+    $('#evStartTime').value = '09:00';
+    $('#evEndTime').value = '10:00';
+    $('#evRecurrence').value = 'daily';
+    $('#evRepeatUntil').value = '';
+  } else if (newKind === 'allday') {
+    if (old === 'recurring') { s = seriesStart; en = s; }
+    else if (old === 'timed') { en = en || s; }
+    $('#evStart').value = s;
+    $('#evEnd').value = en || s;
+    $('#evStartTime').value = '';
+    $('#evEndTime').value = '';
+    $('#evRecurrence').value = 'daily';
+    $('#evRepeatUntil').value = '';
+  } else if (newKind === 'recurring') {
+    $('#evStart').value = s;
+    $('#evEnd').value = s;
+    $('#evStartTime').value = '';
+    $('#evEndTime').value = '';
+    $('#evRecurrence').value = 'daily';
+    $('#evRepeatUntil').value = '';
+  }
+  setModalKindUI(newKind);
+}
+function selectEventCategory(id) {
+  const cat = categories.find(c => c.id === id);
+  if (!cat) return;
+  const kind = categoryKind(cat);
+  if (modalTimedOnly && kind !== 'timed') return;
+  if (cat.id === modalCategoryId) return;
+  modalCategoryId = cat.id;
+  if (kind !== modalKind) applyModalKindTransition(kind);
+  renderEventCategoryPicker();
+}
+function openEventEditor(ev) {
+  if (ev && ev.occurrenceDate) {
+    const original = events.find(x => x.id === (ev.seriesId || ev.id));
+    if (original) ev = original;
+  }
+  editing = ev.id;
+  modalTimedOnly = false;
+  modalDate = evStart(ev);
+  const cat = (ev.categoryId && categories.find(c => c.id === ev.categoryId)) || getDefaultCategory();
+  modalCategoryId = cat.id;
+  $('#modalHeading').textContent = '일정 수정';
+  $('#btnDelete').classList.remove('hidden');
+  $('#evTitle').value = ev.title || '';
+  $('#evStart').value = evStart(ev);
+  $('#evEnd').value = evEnd(ev);
+  $('#evStartTime').value = '';
+  $('#evEndTime').value = '';
+  const storedKind = eventDisplayKind(ev);
+  if (storedKind === 'timed') {
+    const times = eventTimes(ev) || { startTime: '09:00', endTime: '10:00' };
+    $('#evStartTime').value = times.startTime;
+    $('#evEndTime').value = times.endTime;
+  }
+  const validRec = hasRecurrence(ev);
+  $('#evRecurrence').value = validRec ? ev.recurrence : 'daily';
+  $('#evRepeatUntil').value = (validRec && ev.repeatUntil) ? ev.repeatUntil : '';
+  modalKind = storedKind;
+  setModalKindUI(storedKind);
+  if (categoryKind(cat) !== storedKind) applyModalKindTransition(categoryKind(cat));
+  showEventError('');
+  renderEventCategoryPicker();
   $('#modalBackdrop').hidden = false;
   $('#evTitle').focus();
 }
-const closeModal = () => { $('#modalBackdrop').hidden = true; editing = null; };
+function openNewEventEditor(opts) {
+  editing = null;
+  modalTimedOnly = !!opts.timedOnly;
+  modalDate = opts.date;
+  modalCategoryId = opts.categoryId || 'default';
+  const allowed = modalTimedOnly ? categories.filter(c => categoryKind(c) === 'timed') : categories;
+  if (modalTimedOnly && !allowed.some(c => c.id === modalCategoryId)) {
+    modalCategoryId = allowed[0] ? allowed[0].id : 'default';
+  }
+  const cat = categories.find(c => c.id === modalCategoryId) || getDefaultCategory();
+  const kind = categoryKind(cat);
+  $('#modalHeading').textContent = '일정 추가';
+  $('#btnDelete').classList.add('hidden');
+  $('#evTitle').value = '';
+  $('#evStart').value = opts.start || opts.date;
+  $('#evEnd').value = opts.end || opts.start || opts.date;
+  $('#evRecurrence').value = 'daily';
+  $('#evRepeatUntil').value = '';
+  if (kind === 'timed') {
+    $('#evStartTime').value = opts.startTime || '09:00';
+    $('#evEndTime').value = opts.endTime || '10:00';
+  } else {
+    $('#evStartTime').value = '';
+    $('#evEndTime').value = '';
+  }
+  modalKind = kind;
+  setModalKindUI(kind);
+  showEventError('');
+  renderEventCategoryPicker();
+  $('#modalBackdrop').hidden = false;
+  $('#evTitle').focus();
+}
+function closeEventModal() {
+  $('#modalBackdrop').hidden = true;
+  editing = null;
+  modalTimedOnly = false;
+  suppressClickUntil = 0;
+  showEventError('');
+}
 
 async function saveEvent() {
   const title = $('#evTitle').value.trim();
-  if (!title) { $('#evTitle').focus(); return; }
-  const date = $('#modalBackdrop').dataset.date;
-  const time = $('#evTime').value;
+  if (!title) { showEventError('제목을 입력해 주세요.'); $('#evTitle').focus(); return; }
   let s = $('#evStart').value;
   let en = $('#evEnd').value;
-  // 날짜가 비었으면 클릭한(또는 기존) 날짜로 대체
-  if (!s && !en) s = en = date;
+  const kind = modalKind;
+  if (kind === 'timed' && (!s || !en)) { showEventError('시작일과 종료일을 입력해 주세요.'); return; }
+  if (!s && !en) s = en = modalDate || fmt(todayDate());
   else if (s && !en) en = s;
   else if (!s && en) s = en;
-  if (s > en) { alert('종료일이 시작일보다 빠릅니다.'); return; }
+  if (!s) { showEventError('시작일을 입력해 주세요.'); return; }
+  if (kind === 'recurring') en = s;
+  if (s > en) { showEventError('종료일이 시작일보다 빠릅니다.'); return; }
 
-  // 하루 일정은 기존 형식(date만), 2일 이상은 start/end 포함
-  const fields = (s !== en)
-    ? { date: s, start: s, end: en, title, time, color: selectedColor }
-    : { date: s, title, time, color: selectedColor };
+  let cat = categories.find(c => c.id === modalCategoryId) || getDefaultCategory();
+  if (modalTimedOnly && categoryKind(cat) !== 'timed') {
+    showEventError('시간일정 카테고리를 선택해 주세요.'); return;
+  }
+  const base = { title, categoryId: cat.id, color: cat.color };
+  let fields;
+  if (kind === 'timed') {
+    const st = $('#evStartTime').value.slice(0, 5);
+    const et = $('#evEndTime').value.slice(0, 5);
+    const sm = parseHM(st), em = parseHM(et);
+    if (sm === null || em === null) { showEventError('시간을 HH:MM 형식으로 입력해 주세요.'); return; }
+    if (s === en && em <= sm) { showEventError('종료시간이 시작시간보다 늦어야 합니다.'); return; }
+    fields = { ...base, date: s, time: st, type: 'timed', startTime: st, endTime: et };
+    if (s !== en) { fields.start = s; fields.end = en; }
+  } else if (kind === 'recurring') {
+    let recurrence = $('#evRecurrence').value;
+    if (!RECURRENCES.includes(recurrence)) recurrence = 'daily';
+    const repeatUntil = $('#evRepeatUntil').value;
+    if (repeatUntil && repeatUntil < s) { showEventError('반복 종료일이 시작일보다 빠릅니다.'); return; }
+    fields = { ...base, date: s, type: 'allday', recurrence };
+    if (repeatUntil) fields.repeatUntil = repeatUntil;
+  } else {
+    fields = { ...base, date: s, time: '', type: 'allday' };
+    if (s !== en) { fields.start = s; fields.end = en; }
+  }
 
   if (editing) {
     await persist(latest => latest.map(e => (e.id === editing ? { id: editing, ...fields } : e)));
@@ -572,12 +1902,52 @@ async function saveEvent() {
     const ev = { id: uid(), ...fields };
     await persist(latest => [...latest, ev]);
   }
-  closeModal();
+  closeEventModal();
 }
 async function deleteEvent() {
   if (!editing) return;
   await persist(latest => latest.filter(e => e.id !== editing));
-  closeModal();
+  closeEventModal();
+}
+
+/* ── 드래그 / 터치 / 시간대 클릭 ───── */
+function dateTarget(el) {
+  if (!el || !el.closest) return null;
+  const t = el.closest('.date-target');
+  return (t && $('#calendar').contains(t)) ? t : null;
+}
+function setDragHighlight() {
+  if (!drag) {
+    document.querySelectorAll('.drag-range, .drag-start, .drag-end')
+      .forEach(el => el.classList.remove('drag-range', 'drag-start', 'drag-end'));
+    return;
+  }
+  const [s, en] = drag.start <= drag.end ? [drag.start, drag.end] : [drag.end, drag.start];
+  document.querySelectorAll('.date-target').forEach(el => {
+    const ds = el.dataset.date;
+    const inRange = ds >= s && ds <= en;
+    el.classList.toggle('drag-range', inRange);
+    el.classList.toggle('drag-start', inRange && ds === s);
+    el.classList.toggle('drag-end', inRange && ds === en);
+  });
+}
+function openRangeAdd(start, end) {
+  const [s, en] = start <= end ? [start, end] : [end, start];
+  suppressClickUntil = Date.now() + 500;
+  openNewEventEditor({ date: s, start: s, end: en, type: 'allday' });
+}
+function slotFromTimeCol(timeCol, clientX) {
+  const rect = timeCol.getBoundingClientRect();
+  const ratio = rect.width ? Math.max(0, Math.min(1, (clientX - rect.left) / rect.width)) : 0;
+  let mins = GRID_START + Math.floor((ratio * GRID_MIN) / 30) * 30;
+  mins = Math.max(GRID_START, Math.min(1410, mins));
+  const end = Math.min(mins + 60, 23 * 60 + 59);
+  return { startTime: toHM(mins), endTime: toHM(end) };
+}
+function openTimedAdd(date, timeCol, clientX) {
+  const slot = { date, ...slotFromTimeCol(timeCol, clientX) };
+  suppressClickUntil = Date.now() + 500;
+  openTimedChooser(slot);
 }
 
 /* ── JSON 내보내기 / 가져오기 ─────── */
@@ -596,7 +1966,8 @@ function importJSON(file) {
       const arr = JSON.parse(r.result);
       if (!Array.isArray(arr) || !arr.every(isValidEvent)) throw new Error('bad format');
       if (!confirm(`${arr.length}개의 일정을 가져와 현재 일정을 대체합니다. 계속하시겠습니까?`)) return;
-      await persist(() => arr);
+      const cleaned = arr.map(sanitizeEvent);
+      await persist(() => cleaned);
     } catch {
       alert('올바른 일정 JSON 파일이 아닙니다.');
     }
@@ -604,11 +1975,38 @@ function importJSON(file) {
   r.readAsText(file);
 }
 
-/* ── 초기화 ───────────────────────── */
-function init() {
-  goToday();
-  initTheme();
+/* ── 설정 화면 ─────────────────────── */
+function openSettings() {
+  closeCategoryPopover();
+  $('#settingsView').hidden = false;
+  $('#calendar').hidden = true;
+  document.body.classList.add('settings-open');
+}
+function closeSettings() {
+  document.body.classList.remove('settings-open');
+  $('#settingsView').hidden = true;
+  $('#calendar').hidden = false;
+  updateCompactBars();
+}
 
+/* ── 테마 (라이트/다크) ───────────── */
+function applyTheme(t) {
+  document.documentElement.dataset.theme = t;
+  $('#btnTheme').textContent = t === 'light' ? '🌙' : '☀️';
+}
+function initTheme() {
+  let t = 'dark';
+  try { t = localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark'; } catch (e) {}
+  applyTheme(t);
+  $('#btnTheme').onclick = () => {
+    const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+    try { localStorage.setItem(THEME_KEY, next); } catch (e) {}
+    applyTheme(next);
+  };
+}
+
+/* ── 초기화 ───────────────────────── */
+function bindEvents() {
   $('#btnPrev').onclick = () => go(-1);
   $('#btnNext').onclick = () => go(1);
   $('#btnToday').onclick = goToday;
@@ -620,51 +2018,232 @@ function init() {
     if (e.target.files[0]) importJSON(e.target.files[0]);
     e.target.value = '';
   };
+  $('#btnSettings').onclick = openSettings;
+  $('#btnBackToCalendar').onclick = closeSettings;
 
-  $('#calendar').addEventListener('click', e => {
-    const chip = e.target.closest('.event-chip');
-    if (chip) {
-      const ev = events.find(x => x.id === chip.dataset.id);
-      if (ev) openModal(ev.date, ev);
-      return;
+  $('#btnCategory').onclick = e => {
+    e.stopPropagation();
+    toggleCategoryPopover();
+  };
+  $('#catPopover').addEventListener('click', e => e.stopPropagation());
+  document.addEventListener('click', e => {
+    if ($('#catPopover').hidden) return;
+    if (e.target.closest('#catPopover') || e.target.closest('#btnCategory')) return;
+    closeCategoryPopover();
+  });
+  $('#catAddToggle').onclick = () => {
+    const area = $('#catAddArea');
+    const open = area.hidden;
+    area.hidden = !open;
+    $('#catAddToggle').setAttribute('aria-expanded', String(open));
+  };
+  $('#btnAddCategory').onclick = () => openCategoryModal(null);
+  $('#catTypeAllday').onclick = () => { catSelectedType = 'allday'; renderCatPicker(); };
+  $('#catTypeTimed').onclick = () => { catSelectedType = 'timed'; renderCatPicker(); };
+  $('#catTypeRecurring').onclick = () => { catSelectedType = 'recurring'; renderCatPicker(); };
+  $('#catList').addEventListener('click', e => {
+    const editBtn = e.target.closest('.cat-edit');
+    const delBtn = e.target.closest('.cat-del');
+    if (editBtn) {
+      const cat = categories.find(c => c.id === editBtn.dataset.id);
+      if (cat) openCategoryModal(cat);
+    } else if (delBtn) {
+      deleteCategory(delBtn.dataset.id);
     }
-    const cell = e.target.closest('[data-date]');
-    if (cell) openModal(cell.dataset.date, null);
   });
 
-  $('#colorRow').addEventListener('click', e => {
-    const s = e.target.closest('.swatch');
-    if (!s) return;
-    selectedColor = s.dataset.color;
-    renderSwatches();
+  $('#catIconGrid').addEventListener('click', e => {
+    const btn = e.target.closest('.icon-cell');
+    if (!btn) return;
+    catSelectedIcon = btn.dataset.icon;
+    renderCatPicker();
+  });
+  $('#catPalette').addEventListener('click', e => {
+    const btn = e.target.closest('.palette-cell');
+    if (!btn) return;
+    catSelectedColor = btn.dataset.color;
+    renderCatPicker();
+  });
+  $('#btnCatSave').onclick = saveCategory;
+  $('#btnCatCancel').onclick = cancelCategoryModal;
+  $('#catModalBackdrop').addEventListener('click', e => {
+    if (e.target === e.currentTarget) cancelCategoryModal();
+  });
+
+  $('#timedCatList').addEventListener('click', e => {
+    const btn = e.target.closest('.timed-cat-pick');
+    if (btn) chooseTimedCategory(btn.dataset.id);
+  });
+  $('#btnTimedCatCancel').onclick = closeTimedChooser;
+  $('#btnTimedAddCategory').onclick = () => {
+    $('#timedCatBackdrop').hidden = true;
+    openCategoryModal(null, { type: 'timed', forTimedSlot: true });
+  };
+  $('#timedCatBackdrop').addEventListener('click', e => {
+    if (e.target === e.currentTarget) closeTimedChooser();
+  });
+
+  $('#eventCategoryList').addEventListener('click', e => {
+    const btn = e.target.closest('.cat-pick');
+    if (!btn) return;
+    selectEventCategory(btn.dataset.id);
+  });
+  $('#evStart').addEventListener('change', () => {
+    if (modalKind === 'recurring') $('#evEnd').value = $('#evStart').value;
   });
 
   $('#btnSave').onclick = saveEvent;
-  $('#btnCancel').onclick = closeModal;
+  $('#btnCancel').onclick = closeEventModal;
   $('#btnDelete').onclick = deleteEvent;
   $('#modalBackdrop').addEventListener('click', e => {
-    if (e.target === e.currentTarget) closeModal();
+    if (e.target === e.currentTarget) closeEventModal();
   });
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') closeModal();
+    if (e.key === 'Escape') {
+      if (!$('#catModalBackdrop').hidden) cancelCategoryModal();
+      else if (!$('#timedCatBackdrop').hidden) closeTimedChooser();
+      else if (!$('#modalBackdrop').hidden) closeEventModal();
+      else if (!$('#catPopover').hidden) closeCategoryPopover();
+      return;
+    }
     if (e.key === 'Enter' && !$('#modalBackdrop').hidden
-        && (e.target === $('#evTitle') || e.target === $('#evTime')
-            || e.target === $('#evStart') || e.target === $('#evEnd'))) saveEvent();
+        && (e.target === $('#evTitle') || e.target === $('#evStartTime')
+            || e.target === $('#evEndTime') || e.target === $('#evStart') || e.target === $('#evEnd'))) {
+      saveEvent();
+    }
   });
 
+  const cal = $('#calendar');
+  cal.addEventListener('mouseover', e => {
+    const bar = e.target.closest('.bar-piece');
+    if (!bar) return;
+    const key = bar.dataset.barKey;
+    cal.querySelectorAll('.bar-piece').forEach(b => b.classList.toggle('hover', b.dataset.barKey === key));
+  });
+  cal.addEventListener('mouseout', e => {
+    if (!e.target.closest('.bar-piece')) return;
+    cal.querySelectorAll('.bar-piece.hover').forEach(b => b.classList.remove('hover'));
+  });
+  cal.addEventListener('mousedown', e => {
+    if (e.button !== 0) return;
+    if (Date.now() < touchSuppressMouseUntil) return;
+    if (e.target.closest('.event-chip, .timed-bar')) return;
+    const t = dateTarget(e.target);
+    if (!t) return;
+    e.preventDefault();
+    drag = { start: t.dataset.date, end: t.dataset.date };
+    document.body.classList.add('dragging');
+    setDragHighlight();
+  });
+  function dragDateAt(x, y) {
+    const el = document.elementFromPoint(x, y);
+    if (!el || !cal.contains(el)) return null;
+    const t = dateTarget(el);
+    if (t) return t.dataset.date;
+    if (state.view !== 'week') return null;
+    const row = el.closest('.ws-row');
+    return row ? row.dataset.date : null;
+  }
+  document.addEventListener('mousemove', e => {
+    if (!drag) return;
+    const ds = dragDateAt(e.clientX, e.clientY);
+    if (!ds) return;
+    if (drag.end !== ds) {
+      drag.end = ds;
+      setDragHighlight();
+    }
+  });
+  window.addEventListener('mouseup', e => {
+    if (!drag) return;
+    const d = drag;
+    drag = null;
+    document.body.classList.remove('dragging');
+    setDragHighlight();
+    const ds = dragDateAt(e.clientX, e.clientY);
+    if (!ds) return; // 달력/날짜 영역 밖에서 놓으면 취소
+    openRangeAdd(d.start, ds);
+  });
+
+  cal.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1) { touchInfo = null; return; }
+    const t = e.touches[0];
+    const dt = dateTarget(e.target);
+    const tc = e.target.closest('.week-grid');
+    touchInfo = {
+      x: t.clientX, y: t.clientY,
+      chip: e.target.closest('.event-chip, .timed-bar'),
+      date: dt ? dt.dataset.date : null,
+      timeCol: tc && cal.contains(tc) ? tc : null
+    };
+  }, { passive: true });
+  cal.addEventListener('touchend', e => {
+    const info = touchInfo;
+    touchInfo = null;
+    if (!info) return;
+    const t = e.changedTouches[0];
+    if (Math.hypot(t.clientX - info.x, t.clientY - info.y) > 10) return; // 드래그 없음: 탭만 처리
+    touchSuppressMouseUntil = Date.now() + 700;
+    suppressClickUntil = Date.now() + 500;
+    if (info.chip) {
+      const ev = events.find(x => x.id === info.chip.dataset.id);
+      if (ev) openEventEditor(ev);
+      return;
+    }
+    if (info.timeCol && info.date) {
+      openTimedAdd(info.date, info.timeCol, t.clientX);
+      return;
+    }
+    if (info.date) openRangeAdd(info.date, info.date);
+  }, { passive: true });
+
+  cal.addEventListener('click', e => {
+    if (Date.now() < suppressClickUntil) { e.preventDefault(); return; }
+    const chip = e.target.closest('.event-chip, .timed-bar');
+    if (chip) {
+      const ev = events.find(x => x.id === chip.dataset.id);
+      if (ev) openEventEditor(ev);
+      return;
+    }
+    const tc = e.target.closest('.week-grid');
+    if (tc && cal.contains(tc)) {
+      openTimedAdd(tc.dataset.date, tc, e.clientX);
+      return;
+    }
+    const dt = dateTarget(e.target);
+    if (dt) openRangeAdd(dt.dataset.date, dt.dataset.date);
+  });
+
+  window.addEventListener('resize', updateCompactBars);
+}
+
+async function init() {
+  state.anchor = todayDate();
+  updateViewButtons();
+  initTheme();
+  bindEvents();
   render();
 }
 
 (async function main() {
-  events = await apiLoad();
-  init();
-  // 다른 기기에서 변경된 일정 자동 동기화 (모달/편집 중이 아닐 때만)
+  const [ev, cats] = await Promise.all([apiLoad(), apiLoadCategories()]);
+  events = ev;
+  categories = cats || normalizeCategories([]);
+  await init();
+  // 다른 기기에서 변경된 일정/카테고리 자동 동기화 (모달/드래그 중이 아닐 때만)
   setInterval(async () => {
-    if (!$('#modalBackdrop').hidden) return;
-    const latest = await apiLoad();
-    if (JSON.stringify(latest) !== JSON.stringify(events)) {
-      events = latest; render();
+    if (!$('#modalBackdrop').hidden || !$('#catModalBackdrop').hidden || !$('#timedCatBackdrop').hidden || drag) return;
+    const [latestEvents, latestCats] = await Promise.all([apiLoad(), apiLoadCategories()]);
+    let changed = false;
+    if (latestCats && JSON.stringify(latestCats) !== JSON.stringify(categories)) {
+      categories = latestCats;
+      changed = true;
+      if (!$('#catPopover').hidden) renderCategoryList();
     }
+    if (JSON.stringify(latestEvents) !== JSON.stringify(events)) {
+      events = latestEvents;
+      changed = true;
+    }
+    if (changed) render();
   }, 10000);
 })();
 </script>

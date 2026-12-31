@@ -1,6 +1,6 @@
 services:
   calendar:
-    build: /home/hamimose/workspace/calendar-app
+    build: ./app
     container_name: calendar
     restart: unless-stopped
     ports:
