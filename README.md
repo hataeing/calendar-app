@@ -23,7 +23,19 @@ DATA_DIR=$PWD/../data PORT=3300 python3 server.py
 
 http://localhost:3300 접속
 
-### 방법 2: Docker
+### 방법 2: Docker (GHCR 이미지 — NAS 권장)
+
+빌드된 공개 이미지를 받아 실행합니다. `amd64`·`arm64` 지원.
+
+```bash
+docker compose -f docker-compose.image.yml up -d
+```
+
+- 이미지: `ghcr.io/hataeing/calendar-app-web:v0.2.0` (`0.2.0`, `latest` 태그도 있음)
+- 다른 태그를 쓰려면 `CALENDAR_IMAGE=ghcr.io/hataeing/calendar-app-web:latest docker compose -f docker-compose.image.yml up -d`
+- 데이터는 `./data`에 저장됩니다.
+
+### 방법 2-1: Docker (소스에서 직접 빌드)
 
 ```bash
 docker compose up -d --build
@@ -35,7 +47,8 @@ http://localhost:3300 접속
 
 1. 폴더 전체를 NAS에 복사 (예: `/volume1/docker/calendar/`)
 2. Container Manager → 프로젝트 → 만들기 → 해당 경로 지정
-3. `http://NAS-IP:3300` 접속
+3. `docker-compose.image.yml`을 사용하면 GHCR 이미지를 바로 받아 실행합니다. (소스 빌드는 `docker-compose.yml`)
+4. `http://NAS-IP:3300` 접속
 
 ## API
 
